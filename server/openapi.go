@@ -63,6 +63,8 @@ func apiOperations() []apiOperation {
 		{"get", "/slices/{id}/send", "sliceTransfer", nil, Transfer{}, ""},
 		{"get", "/slices/{id}/send/plan", "sendPlan", nil, object{}, ""},
 		{"post", "/slices/{id}/send/cancel", "cancelSend", nil, Transfer{}, ""},
+		{"get", "/destinations", "listDestinations", nil, destinationList{}, ""},
+		{"post", "/slices/{id}/send-to/{destination}", "sendJobToDestination", destinationSend{}, destinationSent{}, ""},
 		{"post", "/patch-preview", "patchPreview", SliceSpec{}, SliceView{}, ""},
 		{"post", "/top-surfaces", "topSurfaces", struct {
 			Head   string `json:"head"`
@@ -244,7 +246,7 @@ func (s *Server) openAPI(w http.ResponseWriter, r *http.Request) {
 		if route.id == "createToken" || route.id == "issueTicket" || route.id == "uploadFile" {
 			status = "201"
 		}
-		if route.id == "retrySlice" || route.id == "sendSlice" || route.id == "cancelSend" || route.id == "patchPreview" || route.id == "planTopSurfaces" {
+		if route.id == "retrySlice" || route.id == "sendSlice" || route.id == "cancelSend" || route.id == "patchPreview" || route.id == "planTopSurfaces" || route.id == "sendJobToDestination" {
 			status = "202"
 		}
 		ok := map[string]any{"description": "Success"}

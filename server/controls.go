@@ -277,8 +277,9 @@ func (s *Server) clientIP(r *http.Request) string {
 }
 
 type requestWriter struct {
-	problem bool
-	private bool
+	problem      bool
+	originalCode bool
+	private      bool
 	http.ResponseWriter
 	status int
 	bytes  uint64
@@ -345,7 +346,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			r = r.Clone(r.Context())
 			r.URL.Path, r.URL.RawPath = canonical, ""
 		}
-		recorder := &requestWriter{ResponseWriter: w, problem: versioned}
+		recorder := &requestWriter{ResponseWriter: w, problem: versioned, originalCode: destinationRoute(r.URL.Path)}
 		w = recorder
 		defer func() {
 			if v := recover(); v != nil {

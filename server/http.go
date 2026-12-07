@@ -137,6 +137,8 @@ func NewServer(c Config, jobs *JobManager, catalog *resolve.Catalog) http.Handle
 	mux.HandleFunc("POST /api/jobs/{id}/send", s.sendJob)
 	mux.HandleFunc("GET /api/jobs/{id}/send", s.getSend)
 	mux.HandleFunc("GET /api/jobs/{id}/send/plan", s.getSendPlan)
+	mux.HandleFunc("GET /api/destinations", s.listDestinations)
+	mux.HandleFunc("POST /api/jobs/{id}/send-to/{destination}", s.sendToDestination)
 	mux.HandleFunc("POST /api/jobs/{id}/send/cancel", s.cancelSend)
 	mux.HandleFunc("GET /api/printer-connections", s.listConnections)
 	mux.HandleFunc("GET /api/events", s.liveEvents)
