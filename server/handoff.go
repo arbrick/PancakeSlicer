@@ -57,6 +57,8 @@ var (
 	handoffSHAPattern     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	handoffDrivePattern   = regexp.MustCompile(`^[A-Za-z]:`)
 	handoffUploadSuffixes = []string{".stl", ".3mf", ".obj", ".step", ".stp", ".amf", ".zip"}
+	handoffAnyKeyPattern  = regexp.MustCompile(`sha256-[0-9a-f]{64}`)
+	errHandoffCorrupt     = errors.New("not a valid handoff record")
 )
 
 type HandoffFile struct {
@@ -131,7 +133,7 @@ func validateHandoffConfig(c Config) error {
 		return nil
 	}
 	u, err := url.Parse(c.PublicURL)
-	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.IndexFunc(c.PublicURL, unicode.IsSpace) >= 0 || len(c.PublicURL) > 1900 {
+	if err != nil || !handoffSourcePattern.MatchString(c.PublicURL) ||u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.IndexFunc(c.PublicURL, unicode.IsSpace) >= 0 || len(c.PublicURL) > 1900 {
 		return errors.New("handoffs need ORCA_WEB_PUBLIC_URL (-public-url) set to the http(s) address browsers use to reach this service")
 	}
 	if c.HandoffTTL < time.Second || c.MaxHandoffs < 1 || c.HandoffMaxBytes < 1 {
@@ -434,32 +436,42 @@ func (h *handoffStore) read(id string) (*storedHandoff, error) {
 	}
 	var record storedHandoff
 	if err := json.Unmarshal(raw, &record); err != nil {
-		return nil, fmt.Errorf("handoff %s: %w", id, err)
+		return nil, fmt.Errorf("handoff %s: %w: %v", id, errHandoffCorrupt, err)
 	}
 	public, err := json.Marshal(record.HandoffRecord)
 	if err == nil {
 		err = validateHandoffRecord(public)
 	}
 	if err != nil || record.ID != id {
-		return nil, fmt.Errorf("handoff %s is not a valid record: %v", id, err)
+		return nil, fmt.Errorf("handoff %s: %w: %v", id, errHandoffCorrupt, err)
 	}
 	return &record, nil
 }
 
-func (h *handoffStore) records() ([]*storedHandoff, error) {
+func (h *handoffStore) records() ([]*storedHandoff, []string, error) {
 	ids, err := handoffIDs(h.dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	records := make([]*storedHandoff, 0, len(ids))
+	pinned := []string{}
 	for _, id := range ids {
 		record, err := h.read(id)
+		if errors.Is(err, errHandoffCorrupt) {
+			log.Printf("skipping %v", err)
+			raw, err := os.ReadFile(h.recordPath(id))
+			if err != nil {
+				return nil, nil, err
+			}
+			pinned = append(pinned, handoffAnyKeyPattern.FindAllString(string(raw), -1)...)
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		records = append(records, record)
 	}
-	return records, nil
+	return records, pinned, nil
 }
 
 func writeHandoffJSON(path string, value any) error {
@@ -510,12 +522,15 @@ func (h *handoffStore) release(candidates []string, keep map[string]bool) error 
 }
 
 func (h *handoffStore) sweepLocked(drop string) error {
-	records, err := h.records()
+	records, pinned, err := h.records()
 	if err != nil {
 		return err
 	}
 	now := handoffNow()
 	keep, present := map[string]bool{}, map[string]bool{}
+	for _, key := range pinned {
+		keep[key] = true
+	}
 	candidates, remove := []string{}, []string{}
 	for _, record := range records {
 		present[record.ID] = true
@@ -919,7 +934,7 @@ func (s *Server) storeHandoff(ctx context.Context, upload handoffUpload) (Handof
 	h := s.handoffs
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	records, err := h.records()
+	records, pinned, err := h.records()
 	if err != nil {
 		return none, handoffStorageError(err)
 	}
@@ -960,7 +975,6 @@ func (s *Server) storeHandoff(ctx context.Context, upload handoffUpload) (Handof
 		if slices.Contains(assets, key) {
 			continue
 		}
-		// An asset another handoff created is co-owned, so the last one to go removes it.
 		_, err := os.Stat(s.workspace.assetPath(key))
 		if errors.Is(err, fs.ErrNotExist) || err == nil && owned[key] {
 			assets = append(assets, key)
@@ -981,6 +995,9 @@ func (s *Server) storeHandoff(ctx context.Context, upload handoffUpload) (Handof
 	record, err := s.writeHandoffRecord(ctx, id, upload.meta, models, assets, &remaining)
 	if err != nil {
 		keep := map[string]bool{}
+		for _, key := range pinned {
+			keep[key] = true
+		}
 		for _, other := range records {
 			for _, file := range other.Files {
 				keep[file.Key] = true

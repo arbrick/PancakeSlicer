@@ -348,7 +348,7 @@ func TestHandoffArchiveSafety(t *testing.T) {
 
 func TestURLImportStillSkipsNestedZips(t *testing.T) {
 	s := &Server{workspace: &workspaceStore{root: t.TempDir()}}
-	files, err := s.urlImportAssets(context.Background(),[]byte(zipOf(t, [2]string{"a.stl", testSTL}, [2]string{"b.zip", "x"})), "set.zip")
+	files, err := s.urlImportAssets(context.Background(), []byte(zipOf(t, [2]string{"a.stl", testSTL}, [2]string{"b.zip", "x"})), "set.zip")
 	if err != nil || len(files) != 1 {
 		t.Fatal(files, err)
 	}
@@ -442,6 +442,25 @@ func TestHandoffSweepAbandonedCreate(t *testing.T) {
 	h.restart()
 	if _, err := os.Stat(marker); h.assetExists(key) || err == nil {
 		t.Fatal("abandoned create was not cleaned up")
+	}
+}
+
+func TestHandoffCorruptRecordIsSkipped(t *testing.T) {
+	now := fixClock(t, time.Now())
+	h := newHandoffHarness(t)
+	a := record(t, h.create(testMeta, stlPart("a.stl")), 201)
+	bad := filepath.Join(h.cfg.DataDir, "handoffs", strings.Repeat("b", 32)+".json")
+	if err := os.WriteFile(bad, []byte(`{"files":[{"key":"`+a.Files[0].Key+`"`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := record(t, h.create(testMeta, part{"file", "b.obj", testOBJ}), 201)
+	*now = b.Expires.Add(handoffRetention)
+	h.restart()
+	if !h.assetExists(a.Files[0].Key) || h.assetExists(b.Files[0].Key) {
+		t.Fatal("sweep must run past a corrupt record and keep the assets it names")
+	}
+	if _, err := os.Stat(bad); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -593,7 +612,7 @@ func TestHandoffConfig(t *testing.T) {
 		t.Fatalf("%v %v %v %v", c.Handoffs, c.HandoffTTL, c.MaxHandoffs, c.HandoffMaxBytes)
 	}
 	valid := parse("-handoffs", "-public-url", "https://host.example/slicer")
-	for _, bad := range []string{"", "host.example", "ftp://host.example", "http://", "http://host.example/?a=1"} {
+	for _, bad := range []string{"", "host.example", "ftp://host.example", "HTTP://host.example", "http://", "http://host.example/?a=1"} {
 		c := valid
 		c.PublicURL = bad
 		if validateHandoffConfig(c) == nil {
