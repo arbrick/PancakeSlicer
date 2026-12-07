@@ -1,4 +1,5 @@
 import { openUrlImport } from './url-import';
+import { startHandoff } from './handoff-boot';
 import { UrlImportHost } from './components/UrlImport';
 import { Modal, ModalTitle } from './components/Modal';
 import { openPalette } from './commands/registry';
@@ -266,6 +267,8 @@ export default function App() {
     });
     return () => { off(); };
   }, []);
+
+  useEffect(startHandoff, []);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
