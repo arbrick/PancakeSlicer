@@ -1,4 +1,5 @@
 import { ownValues } from './profiles/view';
+import type { ImportChoice } from './handoff';
 import { failureCode, responseError, type ApiError } from './api/access';
 import { savePreferences } from './saved-preferences';
 import { beginBusy, startupBusy, withBusy, type BusyToken } from './state/busy';
@@ -135,15 +136,20 @@ export async function printerBed(): Promise<THREE.Vector2[]> {
   return area;
 }
 
-export async function importFiles(files: FileList | File[], opts: { sourceUrl?: string; canImport?: () => boolean } = {}): Promise<number> {
+export async function importFiles(files: FileList | File[], opts: { sourceUrl?: string; canImport?: () => boolean; choice?: ImportChoice; allowNew?: boolean } = {}): Promise<number> {
   let list = [...files];
   const canImport = opts.canImport ?? (() => true);
   if (!list.length || !canImport()) return 0;
   setState({ tab: 'prepare' });
-  const generation = documentGeneration();
+  let generation = documentGeneration();
   let imported = 0;
+  let { choice, allowNew = false } = opts;
   for (const file of list.filter((f) => /\.3mf$/i.test(f.name))) {
-    imported += await (await import('./plater/import-project')).importObjects(file, false, opts.sourceUrl, canImport);
+    const added = await (await import('./plater/import-project')).importObjects(file, allowNew, opts.sourceUrl, canImport, choice);
+    imported += added;
+    if (added && choice === 'new') generation = documentGeneration();
+    if (choice === 'new') choice = 'import';
+    allowNew = false;
     if (generation !== documentGeneration() || !canImport()) return imported;
   }
   list = list.filter((f) => !/\.3mf$/i.test(f.name));
@@ -238,7 +244,7 @@ export async function openProject(file: File) {
 
 export function clearPlate(preserveProfiles = false) {
   clearPlateJobs();
-  setState(() => ({ objects: [], selected: null, gizmo: 'none', project: null, projectPlates: [], plateIndex: 1, wipeTowerPos: {}, projectName: null, projectMaterials: null, projectSlotValues: null, projectSlots: null, events: [], ...(preserveProfiles ? {} : { projectPresets: null }), job: IDLE_JOB }));
+  setState(() => ({ objects: [], selected: null, gizmo: 'none', project: null, projectPlates: [], plateIndex: 1, wipeTowerPos: {}, handoffId: undefined, projectName: null, projectMaterials: null, projectSlotValues: null, projectSlots: null, events: [], ...(preserveProfiles ? {} : { projectPresets: null }), job: IDLE_JOB }));
 }
 
 let creatingProject:Promise<boolean>|null=null;

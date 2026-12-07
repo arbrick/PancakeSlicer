@@ -16,6 +16,7 @@ import { bakeStl, bedBounds, centred, instanceBox, loadProject, nextFreeSpot, ou
 import { listedPlates } from './plates';
 import { slotFilaments } from '../profiles/slots';
 import { OPTIONS } from '../options';
+import type { ImportChoice } from '../handoff';
 
 type ImportedPlate = { index: number; objects: PlateObject[] };
 
@@ -59,7 +60,7 @@ function objectsPatch(state: State, imported: ImportedPlate[], area: THREE.Vecto
     tab: 'prepare', job: markStale(state.job) };
 }
 
-export async function importObjects(file: File, allowNew = false, sourceUrl?: string, canImport = () => true): Promise<number> {
+export async function importObjects(file: File, allowNew = false, sourceUrl?: string, canImport = () => true, forced?: ImportChoice): Promise<number> {
   if (!canImport()) return 0;
   const generation = documentGeneration();
   const task = importing.begin('loading');
@@ -107,7 +108,7 @@ export async function importObjects(file: File, allowNew = false, sourceUrl?: st
       instance.z = (instance.z ?? 0) - Math.min(0, bottom);
     }
     const hasSettings = skipped.includes('settings');
-    const choice = await importObjectsDialog(file.name, objects.length, [...new Set(skipped.filter((s) => s !== 'settings' || !hasSettings))], allowNew, hasSettings);
+    const choice = forced ?? await importObjectsDialog(file.name, objects.length, [...new Set(skipped.filter((s) => s !== 'settings' || !hasSettings))], allowNew, hasSettings);
     if (!choice || !task.current() || generation !== documentGeneration() || !canImport()) return 0;
     let project: import('../profiles/library-io').ProjectSettings | null = null, settingsNote: string | null = null;
     if (choice === 'settings') try { project = await (await import('../profiles/library-io')).decodeProjectSettings(file); }
