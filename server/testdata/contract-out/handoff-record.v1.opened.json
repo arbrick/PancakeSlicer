@@ -1,0 +1,30 @@
+{
+  "id": "0123456789abcdef0123456789abcdef",
+  "state": "opened",
+  "created": "2026-01-02T03:04:05Z",
+  "expires": "2026-01-02T04:04:05Z",
+  "opened": "2026-01-02T03:05:05Z",
+  "open_url": "http://pancake.example:6868/?handoff=0123456789abcdef0123456789abcdef",
+  "files": [
+    {
+      "name": "Bracket.stl",
+      "key": "sha256-7903d36e5f9ed82524237f3880b81f23a29e4e4c7f980373b82d38108425676e",
+      "sha256": "7903d36e5f9ed82524237f3880b81f23a29e4e4c7f980373b82d38108425676e",
+      "bytes": 120
+    }
+  ],
+  "meta": {
+    "version": 1,
+    "source": {
+      "app": "library-app",
+      "label": "Bracket"
+    },
+    "ref": {
+      "model_id": 7,
+      "file_id": 9
+    },
+    "return": {
+      "destination": "library"
+    }
+  }
+}

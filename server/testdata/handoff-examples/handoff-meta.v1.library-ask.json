@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "source": {
+    "app": "library-app",
+    "label": "Calibration Cube",
+    "url": "http://localhost:3000/models/12"
+  },
+  "ref": {
+    "model_id": 12,
+    "file_id": 34
+  },
+  "import": {
+    "mode": "ask",
+    "printer": "Snapmaker U1 (0.4 nozzle)",
+    "process": "0.20 Standard @Snapmaker U1 (0.4 nozzle)",
+    "new_project": false
+  },
+  "return": {
+    "destination": "library"
+  },
+  "actor": {
+    "user_hint": "alex"
+  },
+  "expires_in": 3600
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "source": {
+    "app": "library"
+  },
+  "origin_ref": {
+    "library": {
+      "model_id": 1,
+      "file_id": 2
+    }
+  }
+}

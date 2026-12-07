@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": {
+    "app": "catalog-app",
+    "label": "Calibration Cube"
+  },
+  "ref": {
+    "design_id": 1234,
+    "instance_id": 5678
+  },
+  "import": {
+    "mode": "objects",
+    "printer": "Snapmaker U1 (0.4 nozzle)",
+    "new_project": true
+  }
+}

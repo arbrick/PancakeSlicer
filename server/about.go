@@ -18,6 +18,7 @@ type About struct {
 	SourceURL        string `json:"source_url"`
 	SourceConfigured bool   `json:"source_configured"`
 	SourceSHA256     string `json:"source_sha256"`
+	Handoffs         bool   `json:"handoffs"`
 }
 
 func validateSourceURL(source string) error {
@@ -73,5 +74,5 @@ func buildAbout(c Config) About {
 	} else {
 		source = strings.TrimRight(source, "/") + "/tree/" + url.PathEscape(revision)
 	}
-	return About{Version: version, Revision: revision, Image: env("ORCA_BUILD_IMAGE", buildImage), License: "AGPL-3.0", SourceURL: source, SourceConfigured: source != "", SourceSHA256: sourceSHA256()}
+	return About{Version: version, Revision: revision, Image: env("ORCA_BUILD_IMAGE", buildImage), License: "AGPL-3.0", SourceURL: source, SourceConfigured: source != "", SourceSHA256: sourceSHA256(), Handoffs: c.Handoffs}
 }

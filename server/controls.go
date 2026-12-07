@@ -347,6 +347,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			r.URL.Path, r.URL.RawPath = canonical, ""
 		}
 		recorder := &requestWriter{ResponseWriter: w, problem: versioned, originalCode: destinationRoute(r.URL.Path)}
+		recorder.originalCode = recorder.originalCode || s.cfg.Handoffs && handoffPath(r.URL.Path)
 		w = recorder
 		defer func() {
 			if v := recover(); v != nil {

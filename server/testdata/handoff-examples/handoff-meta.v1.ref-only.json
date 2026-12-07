@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": {
+    "app": "any-app"
+  },
+  "ref": {
+    "kind": "design",
+    "id": "abc-123",
+    "flag": true
+  }
+}

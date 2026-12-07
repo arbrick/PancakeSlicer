@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "source": {
+    "app": "library"
+  },
+  "import": {
+    "mode": "settings",
+    "printer": "Snapmaker U1 (0.4 nozzle)"
+  }
+}
