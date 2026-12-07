@@ -1,0 +1,16 @@
+{
+  "destinations": [
+    {
+      "id": "library",
+      "label": "Library",
+      "kind": "orca-ingest",
+      "actions": [
+        "save",
+        "print"
+      ],
+      "primary_for_printers": [
+        "Test Printer*"
+      ]
+    }
+  ]
+}

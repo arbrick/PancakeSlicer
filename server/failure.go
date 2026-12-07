@@ -50,6 +50,14 @@ func fail(w http.ResponseWriter, status int, code string, args ...any) {
 }
 
 var failureTexts = map[string]failureText{
+	"destination_request_invalid":          {Text: "That send request isn't valid."},
+	"destination_not_configured":           {Text: "That destination isn't set up on this server."},
+	"destination_output_unsupported":       {Text: "Only a sliced G-code file can be sent there.", Step: "Slice the plate, then send it."},
+	"destination_unreachable":              {Text: "Couldn't reach the destination.", Step: "Check that it's running, then retry."},
+	"destination_auth_failed":              {Text: "The destination refused this server's credential.", Step: "Update the destination token on the server."},
+	"destination_rejected":                 {Text: "The destination didn't accept the file.", Step: "Check the destination's settings, then retry."},
+	"destination_timeout":                  {Text: "The destination took too long to answer.", Step: "Retry in a moment; sending again won't create a copy."},
+	"job_output_expired":                   {Text: "Oops! That sliced file has expired.", Step: "Slice the plate again."},
 	"scope_required":                       {Text: "That needs a token with the %s scope."},
 	"outside_build_plate":                  {Text: "%s sticks out past the edge of the plate (%s).", Step: "Move it fully onto the print bed, then slice again."},
 	"tray_not_sent":                        {Text: "The tray change wasn't sent: %s", Step: "Check the printer and its Connection settings, then retry."},

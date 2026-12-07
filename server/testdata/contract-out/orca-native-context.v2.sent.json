@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "classification": "single_object",
+  "source": {
+    "filename": "Cube.stl",
+    "object_count": 1
+  },
+  "slicer": {
+    "name": "PancakeSlicer",
+    "version": "0123456789ab"
+  },
+  "printer": {
+    "preset": "Printer A",
+    "model": "Test Printer",
+    "extruder_count": 2
+  },
+  "filaments": [
+    {
+      "type": "PETG",
+      "preset": "Generic PETG",
+      "color": null,
+      "weight_g": 4.6,
+      "length_mm": 1540
+    }
+  ],
+  "process": {
+    "preset": "0.20 Standard"
+  },
+  "print_stats": {
+    "estimated_time_s": 1146,
+    "filament_weight_g": 4.6,
+    "filament_length_mm": 1540,
+    "filament_cost": null
+  },
+  "ref": {
+    "model_id": 12,
+    "file_id": 34
+  },
+  "submitter": {
+    "app": "library",
+    "handoff_id": "7e2c9a41d0b84f6a93e15c27b8d40f63",
+    "url": "http://library.example:3000/models/12"
+  },
+  "requested_action": "print"
+}

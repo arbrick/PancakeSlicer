@@ -52,6 +52,7 @@ type Config struct {
 	Metrics               bool
 	TrustedProxies        []netip.Prefix
 	PrinterNetwork        string
+	Destinations          []destination
 	ReleaseFeed           string
 	ReleaseToken          string
 	PrinterStore          *printerStore
@@ -170,6 +171,10 @@ func startService(cfg *Config) (*JobManager, *resolve.Catalog, error) {
 	}
 	if st, err := os.Stat(filepath.Join(cfg.Resources, "profiles")); err != nil || !st.IsDir() {
 		return nil, nil, fmt.Errorf("no profiles directory under %s", cfg.Resources)
+	}
+	var err error
+	if cfg.Destinations, err = loadDestinations(); err != nil {
+		return nil, nil, err
 	}
 	hosts, err := parseHostPolicy(cfg.PrinterNetwork, cfg.Listen)
 	if err != nil {

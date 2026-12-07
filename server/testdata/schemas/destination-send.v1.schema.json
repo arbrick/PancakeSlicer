@@ -1,0 +1,174 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "oneOf": [
+  {
+   "$ref": "#/$defs/destination_list"
+  },
+  {
+   "$ref": "#/$defs/send_request"
+  },
+  {
+   "$ref": "#/$defs/send_response"
+  }
+ ],
+ "$defs": {
+  "destination_list": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "destinations"
+   ],
+   "properties": {
+    "destinations": {
+     "type": "array",
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "label",
+       "kind",
+       "actions",
+       "primary_for_printers"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+       },
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+       },
+       "kind": {
+        "enum": [
+         "orca-ingest"
+        ]
+       },
+       "actions": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+         "enum": [
+          "save",
+          "print"
+         ]
+        }
+       },
+       "primary_for_printers": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 255
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "send_request": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "action"
+   ],
+   "properties": {
+    "action": {
+     "enum": [
+      "save",
+      "print"
+     ]
+    },
+    "handoff_id": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{32}$"
+    },
+    "ref": {
+     "$ref": "handoff-meta.v1.schema.json#/$defs/ref"
+    },
+    "source": {
+     "$ref": "handoff-meta.v1.schema.json#/$defs/source"
+    },
+    "filename": {
+     "type": "string",
+     "maxLength": 240,
+     "pattern": "^[^/\\\\\\u0000-\\u001f]+\\.(gcode|gcode\\.3mf)$"
+    },
+    "model_name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "collection": {
+     "type": "string",
+     "maxLength": 255
+    },
+    "tags": {
+     "type": "array",
+     "maxItems": 32,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^,]+$"
+     }
+    },
+    "revision_label": {
+     "type": "string",
+     "maxLength": 128
+    },
+    "revision_notes": {
+     "type": "string",
+     "maxLength": 4096
+    },
+    "revision_status": {
+     "enum": [
+      "known_good",
+      "needs_test",
+      "failed",
+      "archived"
+     ]
+    }
+   }
+  },
+  "send_response": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "destination",
+    "remote_id",
+    "submission_id",
+    "open_url",
+    "duplicate"
+   ],
+   "properties": {
+    "destination": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "remote_id": {
+     "type": "string",
+     "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    },
+    "submission_id": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "open_url": {
+     "type": "string",
+     "pattern": "^https?://[^\\s]+$",
+     "maxLength": 2048
+    },
+    "duplicate": {
+     "type": "boolean"
+    }
+   }
+  }
+ }
+}

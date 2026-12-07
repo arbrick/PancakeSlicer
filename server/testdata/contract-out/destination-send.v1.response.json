@@ -1,0 +1,7 @@
+{
+  "destination": "library",
+  "remote_id": "job-1",
+  "submission_id": "a1281ee0b60ee8bcbb8e9dc6cd861c4279763a7c8110da953bbfdd7385d8566a",
+  "open_url": "http://library.example:3000/ingest/job-1?then=print",
+  "duplicate": false
+}
