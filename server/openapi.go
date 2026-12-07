@@ -39,6 +39,10 @@ func apiOperations() []apiOperation {
 			FileURL string `json:"fileUrl,omitempty"`
 			Name    string `json:"name,omitempty"`
 		}{}, object{}, ""},
+		{"post", "/handoffs", "createHandoff", nil, HandoffRecord{}, "multipart/form-data"},
+		{"get", "/handoffs/{id}", "getHandoff", nil, HandoffRecord{}, ""},
+		{"delete", "/handoffs/{id}", "deleteHandoff", nil, nil, ""},
+		{"post", "/handoffs/{id}/opened", "markHandoffOpened", nil, HandoffRecord{}, ""},
 		{"get", "/slices", "listSlices", nil, []SliceView{}, ""},
 		{"post", "/slices", "createSlice", SliceSpec{}, SliceView{}, ""},
 		{"get", "/slices/{id}", "getSlice", nil, SliceView{}, ""},
@@ -195,6 +199,7 @@ func (s *Server) openAPI(w http.ResponseWriter, r *http.Request) {
 		"detail": map[string]string{"type": "string"}, "code": map[string]string{"type": "string"},
 		"recovery": map[string]string{"type": "string"},
 	}}
+	g.defs["HandoffMeta"] = handoffMetaSchema()
 	content := func(media string, schema any) map[string]any {
 		return map[string]any{media: map[string]any{"schema": schema}}
 	}
@@ -238,7 +243,7 @@ func (s *Server) openAPI(w http.ResponseWriter, r *http.Request) {
 		if route.method == "delete" && route.id != "clearSlotFilament" || route.id == "signIn" || route.id == "releaseProjectLease" {
 			status = "204"
 		}
-		if route.id == "createToken" || route.id == "issueTicket" || route.id == "uploadFile" {
+		if route.id == "createToken" || route.id == "issueTicket" || route.id == "uploadFile" || route.id == "createHandoff" {
 			status = "201"
 		}
 		if route.id == "retrySlice" || route.id == "sendSlice" || route.id == "cancelSend" || route.id == "patchPreview" || route.id == "planTopSurfaces" || route.id == "sendJobToDestination" {
@@ -254,6 +259,13 @@ func (s *Server) openAPI(w http.ResponseWriter, r *http.Request) {
 		if route.content != "" {
 			if route.method == "get" {
 				ok["content"] = content(route.content, binary)
+			} else if route.id == "createHandoff" {
+				media := content(route.content, map[string]any{"type": "object", "required": []string{"file", "meta"}, "properties": map[string]any{
+					"file": map[string]any{"type": "array", "minItems": 1, "maxItems": handoffMaxFiles, "items": binary},
+					"meta": map[string]string{"$ref": "#/components/schemas/HandoffMeta"}}})
+				media[route.content].(map[string]any)["encoding"] = map[string]any{
+					"file": map[string]string{"contentType": "application/octet-stream"}, "meta": map[string]string{"contentType": "application/json"}}
+				op["requestBody"] = map[string]any{"required": true, "content": media}
 			} else if route.content == "multipart/form-data" {
 				op["requestBody"] = map[string]any{"required": true, "content": content(route.content, map[string]any{"type": "object",
 					"properties": map[string]any{"file": map[string]any{"type": "array", "items": binary}}})}
@@ -298,6 +310,7 @@ var (
 	rawMessageType = reflect.TypeOf(json.RawMessage{})
 	timeType       = reflect.TypeOf(time.Time{})
 	customSchemas  = map[reflect.Type]map[string]any{
+		reflect.TypeOf(handoffMetaJSON{}): {"$ref": "#/components/schemas/HandoffMeta"},
 		reflect.TypeOf(ProfileRef{}): {"description": "A library ID or name, a bundled preset name, or an inline Orca profile",
 			"oneOf": []any{map[string]string{"type": "string"}, map[string]string{"type": "object"}}},
 		reflect.TypeOf(FilamentRefs{}): {"oneOf": []any{map[string]any{"const": "loaded"},

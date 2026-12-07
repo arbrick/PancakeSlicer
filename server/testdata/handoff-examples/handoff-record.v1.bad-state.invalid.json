@@ -1,0 +1,31 @@
+{
+  "id": "7e2c9a41d0b84f6a93e15c27b8d40f63",
+  "state": "done",
+  "created": "2026-12-05T10:00:00Z",
+  "expires": "2026-12-05T11:00:00Z",
+  "opened": null,
+  "open_url": "http://localhost:6868/?handoff=7e2c9a41d0b84f6a93e15c27b8d40f63",
+  "files": [
+    {
+      "name": "Calibration Cube.stl",
+      "key": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bytes": 12684
+    }
+  ],
+  "meta": {
+    "version": 1,
+    "source": {
+      "app": "library",
+      "label": "Calibration Cube"
+    },
+    "ref": {
+      "model_id": 12,
+      "file_id": 34
+    },
+    "import": {
+      "mode": "objects",
+      "printer": "Snapmaker U1 (0.4 nozzle)"
+    }
+  }
+}

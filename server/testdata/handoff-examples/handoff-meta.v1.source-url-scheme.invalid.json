@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "source": {
+    "app": "library",
+    "url": "javascript:alert(1)"
+  }
+}

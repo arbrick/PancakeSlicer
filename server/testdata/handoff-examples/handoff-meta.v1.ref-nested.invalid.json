@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": {
+    "app": "library"
+  },
+  "ref": {
+    "a": {
+      "b": 1
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "source": {
+    "app": "catalog-app",
+    "label": "Articulated Dragon",
+    "url": "http://localhost:3001/model/12345"
+  },
+  "ref": {
+    "design_id": 12345,
+    "instance_id": 67890
+  },
+  "import": {
+    "mode": "objects",
+    "printer": "Snapmaker U1 (0.4 nozzle)",
+    "new_project": true
+  },
+  "return": {
+    "destination": "library"
+  },
+  "expires_in": 86400
+}

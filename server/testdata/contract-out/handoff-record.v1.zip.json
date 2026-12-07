@@ -1,0 +1,72 @@
+{
+  "id": "fedcba9876543210fedcba9876543210",
+  "state": "pending",
+  "created": "2026-01-02T03:04:05Z",
+  "expires": "2026-01-02T04:04:05Z",
+  "opened": null,
+  "open_url": "http://pancake.example:6868/?handoff=fedcba9876543210fedcba9876543210",
+  "files": [
+    {
+      "name": "project.3mf",
+      "key": "sha256-115b81ed792e9e74b0e99379f8c90ea0ca2408dc86cda5e815e44ed2cee2bd03",
+      "sha256": "115b81ed792e9e74b0e99379f8c90ea0ca2408dc86cda5e815e44ed2cee2bd03",
+      "bytes": 313
+    },
+    {
+      "name": "Part.stl",
+      "key": "sha256-7903d36e5f9ed82524237f3880b81f23a29e4e4c7f980373b82d38108425676e",
+      "sha256": "7903d36e5f9ed82524237f3880b81f23a29e4e4c7f980373b82d38108425676e",
+      "bytes": 120
+    },
+    {
+      "name": "part-2.stl",
+      "key": "sha256-8d86b51160c0ad29edaa590a3166c960244b0bb900f3e34c19dc41c53315af50",
+      "sha256": "8d86b51160c0ad29edaa590a3166c960244b0bb900f3e34c19dc41c53315af50",
+      "bytes": 121
+    },
+    {
+      "name": "c.obj",
+      "key": "sha256-697b00ab13410c52a542d2e9c63711fcc04e9cbf6c0d3439a9b43cc812e6e713",
+      "sha256": "697b00ab13410c52a542d2e9c63711fcc04e9cbf6c0d3439a9b43cc812e6e713",
+      "bytes": 32
+    },
+    {
+      "name": "d.stp",
+      "key": "sha256-00be350eb42ad2268ef21884be49be410f8c3dc6352b3358c4d2fadeb3c08467",
+      "sha256": "00be350eb42ad2268ef21884be49be410f8c3dc6352b3358c4d2fadeb3c08467",
+      "bytes": 30
+    },
+    {
+      "name": "e.amf",
+      "key": "sha256-f02e9e9698190dfc6961f71b65db4391546e65ce57b16396c380a8f7528cc952",
+      "sha256": "f02e9e9698190dfc6961f71b65db4391546e65ce57b16396c380a8f7528cc952",
+      "bytes": 50
+    },
+    {
+      "name": "plate.3mf",
+      "key": "sha256-115b81ed792e9e74b0e99379f8c90ea0ca2408dc86cda5e815e44ed2cee2bd03",
+      "sha256": "115b81ed792e9e74b0e99379f8c90ea0ca2408dc86cda5e815e44ed2cee2bd03",
+      "bytes": 313
+    },
+    {
+      "name": "badname.step",
+      "key": "sha256-00be350eb42ad2268ef21884be49be410f8c3dc6352b3358c4d2fadeb3c08467",
+      "sha256": "00be350eb42ad2268ef21884be49be410f8c3dc6352b3358c4d2fadeb3c08467",
+      "bytes": 30
+    }
+  ],
+  "meta": {
+    "version": 1,
+    "source": {
+      "app": "library-app",
+      "label": "Bracket"
+    },
+    "ref": {
+      "model_id": 7,
+      "file_id": 9
+    },
+    "return": {
+      "destination": "library"
+    }
+  }
+}
