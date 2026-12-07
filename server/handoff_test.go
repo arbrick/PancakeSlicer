@@ -151,21 +151,6 @@ func fixClock(t *testing.T, at time.Time) *time.Time {
 	return &now
 }
 
-func golden(t *testing.T, label string, body []byte) {
-	t.Helper()
-	var out bytes.Buffer
-	if err := json.Indent(&out, bytes.TrimSpace(body), "", "  "); err != nil {
-		t.Fatal(err)
-	}
-	out.WriteByte('\n')
-	if err := os.MkdirAll("testdata/contract-out", 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("testdata/contract-out/handoff-record.v1."+label+".json", out.Bytes(), 0644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func (h *handoffHarness) assetExists(key string) bool {
 	_, err := os.Stat((&workspaceStore{root: filepath.Join(h.cfg.DataDir, "workspace")}).assetPath(key))
 	return err == nil
@@ -185,7 +170,7 @@ func TestHandoffLifecycle(t *testing.T) {
 
 	w := h.create(testMeta, stlPart("Bracket.STL"))
 	created := record(t, w, 201)
-	golden(t, "created", w.Body.Bytes())
+	golden(t, "handoff-record.v1.created", w.Body.Bytes())
 	if w.Header().Get("Location") != "/api/v1/handoffs/"+created.ID {
 		t.Fatalf("Location %q", w.Header().Get("Location"))
 	}
@@ -209,7 +194,7 @@ func TestHandoffLifecycle(t *testing.T) {
 	*now = now.Add(time.Minute)
 	w = h.do("POST", "/api/v1/handoffs/"+created.ID+"/opened", nil)
 	first := record(t, w, 200)
-	golden(t, "opened", w.Body.Bytes())
+	golden(t, "handoff-record.v1.opened", w.Body.Bytes())
 	*now = now.Add(time.Hour)
 	second := record(t, h.do("POST", "/api/handoffs/"+created.ID+"/opened", nil), 200)
 	if first.State != "opened" || !second.Opened.Equal(*first.Opened) {
@@ -234,7 +219,7 @@ func TestHandoffZipAndNames(t *testing.T) {
 		[2]string{"bad\x01name.step", testSTEP}, [2]string{"readme.txt", "hi"}, [2]string{"__MACOSX/._c.obj", "junk"})
 	w := h.create(testMeta, part{"file[]", "set.zip", archive}, part{"file", "project.3mf", threeMF})
 	got := record(t, w, 201)
-	golden(t, "zip", w.Body.Bytes())
+	golden(t, "handoff-record.v1.zip", w.Body.Bytes())
 	names := []string{}
 	for _, f := range got.Files {
 		names = append(names, f.Name)

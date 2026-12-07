@@ -47,7 +47,6 @@ var (
 		_, err := rand.Read(b[:])
 		return hex.EncodeToString(b[:]), err
 	}
-	handoffIDPattern      = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	handoffSlugPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	handoffRefKeyPattern  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	handoffSourcePattern  = regexp.MustCompile(`^https?://[^\s]+$`)
