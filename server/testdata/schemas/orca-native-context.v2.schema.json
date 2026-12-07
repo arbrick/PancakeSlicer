@@ -1,0 +1,569 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "oneOf": [
+  {
+   "$ref": "#/$defs/v1"
+  },
+  {
+   "$ref": "#/$defs/v2"
+  }
+ ],
+ "$defs": {
+  "v1": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "version",
+    "classification",
+    "source",
+    "slicer",
+    "printer",
+    "process",
+    "print_stats"
+   ],
+   "properties": {
+    "version": {
+     "const": 1
+    },
+    "classification": {
+     "enum": [
+      "single_object",
+      "multi_object",
+      "unknown"
+     ]
+    },
+    "source": {
+     "$ref": "#/$defs/source"
+    },
+    "slicer": {
+     "$ref": "#/$defs/slicer"
+    },
+    "printer": {
+     "$ref": "#/$defs/printer_v1"
+    },
+    "filaments": {
+     "type": "array",
+     "maxItems": 32,
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/filament_v1"
+     }
+    },
+    "process": {
+     "$ref": "#/$defs/process"
+    },
+    "print_stats": {
+     "$ref": "#/$defs/print_stats"
+    },
+    "field_sources": {
+     "type": "object",
+     "maxProperties": 128,
+     "default": {},
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "classification": {
+        "const": "single_object"
+       }
+      },
+      "required": [
+       "classification"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "filename",
+         "object_count"
+        ],
+        "properties": {
+         "filename": {
+          "type": "string",
+          "minLength": 1
+         },
+         "object_count": {
+          "const": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "classification": {
+        "const": "multi_object"
+       }
+      },
+      "required": [
+       "classification"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "object_count"
+        ],
+        "properties": {
+         "object_count": {
+          "type": "integer",
+          "minimum": 2
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "v2": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "version",
+    "classification",
+    "source",
+    "slicer",
+    "printer",
+    "process",
+    "print_stats"
+   ],
+   "properties": {
+    "version": {
+     "const": 2
+    },
+    "classification": {
+     "enum": [
+      "single_object",
+      "multi_object",
+      "unknown"
+     ]
+    },
+    "source": {
+     "$ref": "#/$defs/source"
+    },
+    "slicer": {
+     "$ref": "#/$defs/slicer"
+    },
+    "printer": {
+     "$ref": "#/$defs/printer_v2"
+    },
+    "filaments": {
+     "type": "array",
+     "maxItems": 32,
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/filament_v2"
+     }
+    },
+    "process": {
+     "$ref": "#/$defs/process"
+    },
+    "print_stats": {
+     "$ref": "#/$defs/print_stats"
+    },
+    "field_sources": {
+     "type": "object",
+     "maxProperties": 128,
+     "default": {},
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "ref": {
+     "type": "object",
+     "maxProperties": 16,
+     "propertyNames": {
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+     },
+     "properties": {
+      "model_id": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "file_id": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "additionalProperties": {
+      "type": [
+       "string",
+       "integer",
+       "boolean"
+      ],
+      "maxLength": 256
+     }
+    },
+    "submitter": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "app"
+     ],
+     "properties": {
+      "app": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "handoff_id": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$"
+      },
+      "url": {
+       "type": "string",
+       "pattern": "^https?://[^\\s]+$",
+       "maxLength": 2048
+      },
+      "user_hint": {
+       "type": "string",
+       "maxLength": 200
+      }
+     }
+    },
+    "requested_action": {
+     "enum": [
+      "save",
+      "print"
+     ]
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "classification": {
+        "const": "single_object"
+       }
+      },
+      "required": [
+       "classification"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "filename",
+         "object_count"
+        ],
+        "properties": {
+         "filename": {
+          "type": "string",
+          "minLength": 1
+         },
+         "object_count": {
+          "const": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "classification": {
+        "const": "multi_object"
+       }
+      },
+      "required": [
+       "classification"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "object_count"
+        ],
+        "properties": {
+         "object_count": {
+          "type": "integer",
+          "minimum": 2
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "source": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "filename": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 512
+    },
+    "basename": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 512
+    },
+    "first_object_name": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 512
+    },
+    "object_count": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "instance_count": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 100000
+    },
+    "plate_name": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    },
+    "project_name": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    },
+    "object_labels": {
+     "type": "array",
+     "maxItems": 512,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "object_id",
+       "copy_index"
+      ],
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+       },
+       "object_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "copy_index": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100000
+       }
+      }
+     }
+    }
+   }
+  },
+  "slicer": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 64
+    },
+    "version": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 64
+    }
+   }
+  },
+  "process": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "preset": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    }
+   }
+  },
+  "print_stats": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "estimated_time_s": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "filament_weight_g": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "filament_length_mm": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "filament_cost": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    }
+   }
+  },
+  "printer_v1": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 128
+    },
+    "preset": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    }
+   }
+  },
+  "printer_v2": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 128
+    },
+    "preset": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    },
+    "extruder_count": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "maximum": 16
+    }
+   }
+  },
+  "filament_v1": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 64
+    },
+    "preset": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    }
+   }
+  },
+  "filament_v2": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 64
+    },
+    "preset": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255
+    },
+    "color": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "weight_g": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "length_mm": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    }
+   }
+  }
+ }
+}

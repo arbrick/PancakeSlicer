@@ -55,6 +55,19 @@ func versionedResponse(w http.ResponseWriter) bool {
 	}
 }
 
+func keepsOriginalCode(w http.ResponseWriter) bool {
+	for {
+		if writer, ok := w.(*requestWriter); ok {
+			return writer.originalCode
+		}
+		wrapper, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return false
+		}
+		w = wrapper.Unwrap()
+	}
+}
+
 func writeProblem(w http.ResponseWriter, status int, value any) {
 	extra := map[string]any{}
 	if raw, err := json.Marshal(value); err == nil {
@@ -69,6 +82,9 @@ func writeProblem(w http.ResponseWriter, status int, value any) {
 		detail = title
 	}
 	code, _ := extra["code"].(string)
+	if keepsOriginalCode(w) && code != "" {
+		extra["original_code"] = code
+	}
 	switch {
 	case status == 401:
 		code = "unauthorized"

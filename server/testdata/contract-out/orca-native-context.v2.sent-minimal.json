@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "classification": "unknown",
+  "source": {},
+  "slicer": {
+    "name": "PancakeSlicer",
+    "version": "0123456789ab"
+  },
+  "printer": {
+    "preset": null,
+    "model": null,
+    "extruder_count": null
+  },
+  "filaments": [],
+  "process": {
+    "preset": null
+  },
+  "print_stats": {
+    "estimated_time_s": null,
+    "filament_weight_g": null,
+    "filament_length_mm": null,
+    "filament_cost": null
+  },
+  "submitter": {
+    "app": "library"
+  },
+  "requested_action": "save"
+}
