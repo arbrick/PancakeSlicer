@@ -39,8 +39,11 @@ import { sliceAllMethods, useMethods } from '../methods';
 import { settingsChangedSinceSlice } from '../compare-settings';
 import { useMachine } from '../flow/fsm';
 import { choicePending, OFFER_UNDECIDED, projectSlots } from '../flow/project-slots';
+import { sendToDestination, useDestinations, useDestinationSending, usePrinterName } from '../destination-send';
+import { destinationActions, type DestinationAction } from '../destinations';
 
 type MenuItem = MenuEntry;
+const destinationEntry = (a: DestinationAction, disabled: boolean) => ({ label: a.label, output: true, disabled, action: () => void sendToDestination(a) });
 function Menu({title, items}: {title: string; items: MenuItem[]}) { return <MenuButton label={title} items={items} className="menu-title" />; }
 
 const exportStl = (multi: boolean) => import('../exportStl').then((m) => m.exportStl(false, multi));
@@ -78,6 +81,7 @@ export function TopBar() {
   const exportLabel = kind === 'gcode.3mf' ? 'Export plate sliced file' : 'Export G-code';
   const exportTip = kind === 'gcode.3mf' ? 'Export current sliced file' : 'Export current plate as G-code';
   const hasPrinters = useStore((s) => s.printerConnections.enabled);
+  const direct = destinationActions(usePrinterName(), useDestinations()).primary.length > 0;
   const fileItems: MenuItem[] = [
           { label: 'New project', shortcut: `${MOD}+N`, action: newProject, tip: 'Start a new project' },
           { label: 'Save project', shortcut: `${MOD}+S`, action: () => void saveProject(), disabled: !hasProjectObjects, tip: 'Save current project to file' },
@@ -93,7 +97,7 @@ export function TopBar() {
           'sep',
           { label: exportLabel, shortcut: `${MOD}+G`, action: download, disabled: !exportEnabled, tip: stale ? STALE_RESULT_TIP : exportTip },
           ...(plates ? [{ label: 'Export sliced files for all plates', output: true, action: () => void exportAll(), disabled: !exportAllEnabled, tip: 'Export sliced files for all plates' }] : []),
-          ...(hasPrinters ? [{ label: 'Send…', output: true, action: () => setState({ appDialog: 'send' }), disabled: !exportEnabled || undecided, tip: undecided ? OFFER_UNDECIDED : 'Upload the sliced file to a printer' }] : []),
+          ...(hasPrinters ? [{ label: direct ? 'Send directly…' : 'Send…', output: true, action: () => setState({ appDialog: 'send' }), disabled: !exportEnabled || undecided, tip: undecided ? OFFER_UNDECIDED : 'Upload the sliced file to a printer' }] : []),
           { label: 'Export all objects as one STL', output: true, action: () => void exportStl(false), disabled: !hasMeshes, tip: 'Export all objects as one STL' },
           { label: 'Export all objects as STLs', output: true, action: () => void exportStl(true), disabled: !hasMeshes, tip: 'Export all objects as STLs' },
           { label: 'Export all objects as one DRC', output: true, action: () => void import('../plater/exportModel').then((m) => m.exportModel('drc')), disabled: !hasMeshes, tip: 'Export all objects as one DRC' },
@@ -214,7 +218,10 @@ export function TabBar() {
   const exportAllEnabled = useStore((s) => s.projectPlates.length > 1 && !busy && exportablePlates(s).length > 0);
   const tier = useTier(), wide = tier === 'wide', coarse = window.matchMedia('(pointer: coarse)').matches, folded = tier === 'narrow' || tier === 'phone' || (tier === 'medium' && coarse);
   const ready = job.state === 'done' && !job.stale && exportEnabled && !folded;
-  const sliceClass = `${ready ? 'btn' : 'btn-primary'} slant${busy ? ' slicing' : ''}`, exportClass = `${ready ? 'btn-primary' : 'btn'} slant`;
+  const { primary, other } = destinationActions(usePrinterName(), useDestinations());
+  const sending = useDestinationSending(), sendDisabled = !exportEnabled || undecided || sending;
+  const destinations = [...primary, ...other].map((a) => destinationEntry(a, sendDisabled));
+  const sliceClass = `${ready ? 'btn' : 'btn-primary'} slant${busy ? ' slicing' : ''}`, exportClass = `${ready && !primary.length ? 'btn-primary' : 'btn'} slant`;
   const progress = busy ? { '--p': `${Math.round(job.pct)}%` } as CSSProperties : undefined;
   const allSlice = wide && plates && sliceMode === 'Slice all';
   const methods = useMethods(), changed = useStore(settingsChangedSinceSlice) && !methods;
@@ -222,10 +229,11 @@ export function TabBar() {
   const sliceMethods: MenuEntry = {label: 'Slice all methods', action: () => void sliceAllMethods(), disabled: !hasObjects || !printer || busy || !!outside};
   const allExport = wide && plates && exportMode === 'all';
   const more: MenuEntry[] = [
+    ...(folded ? destinations : []),
     ...(folded ? [sliceMethods] : []),
     ...(folded && changed ? [{label: 'Slice and compare', action: compareSlice, disabled: !printer || busy || !!outside, tip: 'Slice with your updated settings and compare side by side with the previous slice'}] : []),
     ...(folded ? [{label: exportLabel, action: download, disabled: !exportEnabled, tip: job.stale ? STALE_RESULT_TIP : 'Slice the plate first'}] : []),
-    ...(!wide && hasPrinters ? [{label: 'Send to printer', action: () => setState({appDialog: 'send'}), disabled: !exportEnabled || undecided}] : []),
+    ...(!wide && hasPrinters ? [{label: primary.length ? 'Send directly' : 'Send to printer', action: () => setState({appDialog: 'send'}), disabled: !exportEnabled || undecided}] : []),
     ...(tier === 'phone' && saved ? [{label: 'Version history', action: toggleHistory} satisfies MenuEntry] : []),
     ...(!wide && plates ? [{label: 'Slice all plates', action: () => void sliceAll(), disabled: !printer || busy}, {label: 'Export all plates', output: true, action: () => void exportAll(), disabled: !exportAllEnabled}] : []),
   ];
@@ -271,9 +279,16 @@ export function TabBar() {
         )}
         {wide && plates && <SideOptions options={[exportLabel, 'Export all sliced plates']} value={allExport ? 'Export all sliced plates' : exportLabel}
           onChange={(v) => { const all = v === 'Export all sliced plates'; setExportMode(all ? 'all' : 'plate'); if (all) void exportAll(); else download(); }} />}
+        {primary.length > 0 && <>
+          <button className={`${ready ? 'btn-primary' : 'btn'} slant`} disabled={sendDisabled} onClick={() => void sendToDestination(primary[0])}>
+            {sending ? 'Sending…' : primary[0].label}
+          </button>
+          {destinations.length > 1 && <SideOptions options={[]} actions={destinations.slice(1)} />}
+        </>}
+        {!primary.length && other.length > 0 && <MenuButton className="btn slant" label="Send to…" items={destinations} disabled={sendDisabled}>{sending ? 'Sending…' : 'Send to…'}</MenuButton>}
         {wide && hasPrinters && (
           <button className="btn slant" disabled={!exportEnabled || undecided} onClick={() => setState({ appDialog: 'send' })}>
-            Send
+            {primary.length ? 'Send directly' : 'Send'}
           </button>
         )}
         </span>}
