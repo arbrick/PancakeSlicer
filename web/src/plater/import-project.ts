@@ -60,7 +60,7 @@ function objectsPatch(state: State, imported: ImportedPlate[], area: THREE.Vecto
     tab: 'prepare', job: markStale(state.job) };
 }
 
-export async function importObjects(file: File, allowNew = false, sourceUrl?: string, canImport = () => true, forced?: ImportChoice): Promise<number> {
+export async function importObjects(file: File, allowNew = false, sourceUrl?: string, canImport = () => true, forced?: ImportChoice, onNew?: () => void): Promise<number> {
   if (!canImport()) return 0;
   const generation = documentGeneration();
   const task = importing.begin('loading');
@@ -123,6 +123,7 @@ export async function importObjects(file: File, allowNew = false, sourceUrl?: st
     if (choice === 'new') {
       task.done();
       if (!await newProject(true)) return 0;
+      onNew?.();
     }
     if (choice !== 'new' && !task.current()) return 0;
     const placing = documentGeneration();

@@ -8,10 +8,11 @@ import { captureHandoff, openHandoff, stripHandoff, type HandoffDeps, type Hando
 import { jsonWrite, serviceRequest } from './persist/service';
 import * as catalog from './profiles/catalog';
 import { beginBusy } from './state/busy';
-import { getState, setState, subscribeStore, toast } from './state/store';
+import { beginStep, documentGeneration, sameContents, snapshot, undo } from './state/history';
+import { savePreferences } from './saved-preferences';
+import { getState, resolvePreset, setState, subscribeStore, toast } from './state/store';
 import { amfGeometry, assetFile, uniqueFiles } from './url-import';
 
-// Captured at load: project routing rewrites the address later.
 const pending = captureHandoff(location.href, sessionStorage);
 
 const route = (id: string) => appUrl(`/api/v1/handoffs/${id}`);
@@ -29,6 +30,29 @@ function select(type: 'machine' | 'process', name: string) {
   return !!row;
 }
 
+function selectPresets(printer?: string, processName?: string) {
+  const generation = documentGeneration();
+  const before = snapshot();
+  const end = beginStep('Select presets');
+  let found;
+  try {
+    found = { printer: !!printer && select('machine', printer), process: !!processName && select('process', processName) };
+  } finally { end(); }
+  const after = snapshot();
+  const keys = ['printer', 'process', 'dirty', 'filamentEdits', 'objects'] as const;
+  return {
+    ...found,
+    revert() {
+      const now = snapshot();
+      if (sameContents(before, after) || generation !== documentGeneration() || keys.some((k) => now[k] !== after[k])) return;
+      undo();
+      const state = getState();
+      savePreferences({ 'orca.printer': state.printer, 'orca.vendor': resolvePreset(state, 'machine', state.printer).base?.vendor ?? '' });
+      void import('./profiles/printer-setups').then((m) => m.saveSelectionStrip());
+    },
+  };
+}
+
 const deps: HandoffDeps = {
   storage: { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) },
   enabled: async () => (await get<{ handoffs?: boolean }>(appUrl('/api/about'))).handoffs === true,
@@ -42,8 +66,7 @@ const deps: HandoffDeps = {
     });
   },
   newProject: () => newProject(true),
-  selectPrinter: (name) => select('machine', name),
-  selectProcess: (name) => select('process', name),
+  selectPresets,
   async download(files) {
     const signal = AbortSignal.timeout(180_000);
     const busy = beginBusy('Downloading model files…');

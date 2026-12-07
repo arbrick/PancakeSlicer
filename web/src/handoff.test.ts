@@ -29,8 +29,7 @@ function setup(record: Partial<HandoffRecord> = {}, overrides: Partial<HandoffDe
     read: async () => full,
     ready: async () => {},
     newProject: log('newProject', Promise.resolve(true)),
-    selectPrinter: log('selectPrinter', true),
-    selectProcess: log('selectProcess', true),
+    selectPresets: log('selectPresets', { printer: true, process: true, revert: log('revert', undefined) }),
     download: async (files) => files.map((f) => new File(['x'], f.name)),
     importFiles: log('importFiles', Promise.resolve(1)),
     recordProject: log('recordProject', undefined),
@@ -76,7 +75,7 @@ test('accepts only web source links', () => {
 test('imports once, marks opened and keeps the send context', async () => {
   const t = setup();
   await openHandoff(id, t.deps);
-  assert.deepEqual(t.names(), ['importFiles', 'stripUrl', 'recordProject', 'markOpened', 'notify']);
+  assert.deepEqual(t.names(), ['selectPresets', 'importFiles', 'stripUrl', 'recordProject', 'markOpened', 'notify']);
   assert.equal((t.call('importFiles')[2] as { sourceUrl: string }).sourceUrl, 'https://library.example/m/1');
   assert.deepEqual(openedHandoff(id, t.storage)?.ref, { model_id: 1 });
   assert.deepEqual(openedHandoff(id, t.storage)?.return, { destination: 'library' });
@@ -87,7 +86,7 @@ test('imports once, marks opened and keeps the send context', async () => {
 
 test('creates the new project first and never blocks on unknown presets', async () => {
   const t = setup({ state: 'opened', meta: { version: 1, source: { app: 'catalog-app' }, import: { mode: 'objects', new_project: true, printer: 'P', process: 'Q' } } },
-    { selectPrinter: () => false, selectProcess: () => false });
+    { selectPresets: () => ({ printer: false, process: false, revert: () => {} }) });
   await openHandoff(id, t.deps);
   assert.equal(t.names()[0], 'newProject');
   assert.equal((t.call('importFiles')[2] as { choice: string }).choice, 'new');
@@ -103,8 +102,26 @@ test('does nothing when handoffs are disabled', async () => {
 test('a cancelled import is not marked', async () => {
   const t = setup({}, { importFiles: async () => 0 });
   await openHandoff(id, t.deps);
-  assert.deepEqual(t.calls, []);
+  assert.deepEqual(t.names(), ['selectPresets', 'revert']);
   assert.equal(t.storage.values.size, 0);
+});
+
+test('restores presets when the import fails', async () => {
+  const t = setup({}, { importFiles: async () => { throw new Error('broken'); } });
+  await openHandoff(id, t.deps);
+  assert.deepEqual(t.names(), ['selectPresets', 'revert', 'failed']);
+});
+
+test('retries opened after a sign-in without importing again', async () => {
+  const t = setup({}, { markOpened: async () => { throw Object.assign(new Error('no'), { status: 401 }); } });
+  assert.equal(captureHandoff(`http://h/?handoff=${id}`, t.storage), id);
+  await openHandoff(id, t.deps);
+  assert.equal(captureHandoff('http://h/', t.storage), id);
+  t.calls.length = 0;
+  t.deps.markOpened = setup().deps.markOpened;
+  await openHandoff(id, t.deps);
+  assert.deepEqual(t.names(), ['stripUrl']);
+  assert.equal(captureHandoff('http://h/', t.storage), null);
 });
 
 test('keeps the pending id only for a sign-in failure', async () => {

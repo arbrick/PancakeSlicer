@@ -145,9 +145,8 @@ export async function importFiles(files: FileList | File[], opts: { sourceUrl?: 
   let imported = 0;
   let { choice, allowNew = false } = opts;
   for (const file of list.filter((f) => /\.3mf$/i.test(f.name))) {
-    const added = await (await import('./plater/import-project')).importObjects(file, allowNew, opts.sourceUrl, canImport, choice);
+    const added = await (await import('./plater/import-project')).importObjects(file, allowNew, opts.sourceUrl, canImport, choice, () => { generation = documentGeneration(); });
     imported += added;
-    if (added && choice === 'new') generation = documentGeneration();
     if (choice === 'new') choice = 'import';
     allowNew = false;
     if (generation !== documentGeneration() || !canImport()) return imported;

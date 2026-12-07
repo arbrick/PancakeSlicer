@@ -66,8 +66,7 @@ export interface HandoffDeps {
   read(id: string): Promise<HandoffRecord>;
   ready(): Promise<void>;
   newProject(): Promise<boolean>;
-  selectPrinter(name: string): boolean;
-  selectProcess(name: string): boolean;
+  selectPresets(printer?: string, process?: string): { printer: boolean; process: boolean; revert(): void };
   download(files: HandoffRecord['files']): Promise<File[]>;
   importFiles(files: File[], options: { sourceUrl?: string; choice?: ImportChoice; allowNew: boolean }): Promise<number>;
   recordProject(id: string): void;
@@ -77,37 +76,64 @@ export interface HandoffDeps {
   failed(error: unknown): void;
 }
 
+const unauthorized = (error: unknown) => (error as { status?: number } | null)?.status === 401;
+
+async function confirmOpened(id: string, deps: HandoffDeps): Promise<void> {
+  const record = await deps.markOpened(id);
+  keep(id, record, deps.storage);
+  deps.storage.setItem(imported(id), '1');
+  deps.storage.removeItem(PENDING);
+}
+
+function keep(id: string, { meta: { ref, source, return: back } }: HandoffRecord, storage: HandoffDeps['storage']) {
+  storage.setItem(context(id), JSON.stringify({ id, ref, source, return: back } satisfies OpenedHandoff));
+}
+
 export async function openHandoff(id: string, deps: HandoffDeps): Promise<void> {
   const { storage } = deps;
   const settle = () => storage.removeItem(PENDING);
   try {
-    if (storage.getItem(imported(id))) { settle(); deps.stripUrl(); return; }
+    const marker = storage.getItem(imported(id));
+    if (marker) {
+      deps.stripUrl();
+      if (marker === '1') { settle(); return; }
+      try { await confirmOpened(id, deps); }
+      catch (error) {
+        if (unauthorized(error)) deps.failed(error);
+        else settle();
+      }
+      return;
+    }
     if (!await deps.enabled()) { settle(); return; }
     const record = await deps.read(id);
     const { meta } = record;
     await deps.ready();
     const files = await deps.download(record.files);
     const options = importOptions(meta.import);
-    // Before preset selection, so the current project keeps its printer.
     if (options.allowNew && options.choice && files.some((f) => /\.3mf$/i.test(f.name)) && !await deps.newProject()) { settle(); return; }
     const notes: string[] = [];
     if (record.state === 'opened') notes.push('This link was opened before, so its files were imported again.');
     const { printer, process } = meta.import ?? {};
-    if (printer && !deps.selectPrinter(printer)) notes.push(`Your library has no printer named ${printer}; kept your current printer.`);
-    if (process && !deps.selectProcess(process)) notes.push(`There's no process preset named ${process} for this printer; kept your current one.`);
-    if (!await deps.importFiles(files, { sourceUrl: webUrl(meta.source.url), ...options })) { settle(); return; }
-    storage.setItem(imported(id), '1');
-    settle();
+    const presets = deps.selectPresets(printer, process);
+    if (printer && !presets.printer) notes.push(`Your library has no printer named ${printer}; kept your current printer.`);
+    if (process && !presets.process) notes.push(`There's no process preset named ${process} for this printer; kept your current one.`);
+    let count = 0;
+    try { count = await deps.importFiles(files, { sourceUrl: webUrl(meta.source.url), ...options }); }
+    finally { if (!count) presets.revert(); }
+    if (!count) { settle(); return; }
+    storage.setItem(imported(id), 'unopened');
     deps.stripUrl();
     deps.recordProject(id);
-    const keep = ({ meta: { ref, source, return: back } }: HandoffRecord) =>
-      storage.setItem(context(id), JSON.stringify({ id, ref, source, return: back } satisfies OpenedHandoff));
-    keep(record);
-    try { keep(await deps.markOpened(id)); }
-    catch { notes.push('The files were imported, but the link couldn\'t be marked as opened.'); }
+    keep(id, record, storage);
+    try { await confirmOpened(id, deps); }
+    catch (error) {
+      if (unauthorized(error)) { deps.failed(error); return; }
+      settle();
+      notes.push('The files were imported, but the link couldn\'t be marked as opened.');
+    }
     deps.notify({ source: meta.source, notes });
   } catch (error) {
-    if ((error as { status?: number } | null)?.status !== 401) settle();
+    if (!unauthorized(error)) settle();
     deps.failed(error);
   }
 }
