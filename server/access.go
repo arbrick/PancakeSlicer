@@ -253,6 +253,14 @@ func routeScope(r *http.Request) string {
 	if strings.HasPrefix(path, "/api/blobs/") {
 		return "slice"
 	}
+	if path == "/api/handoffs" {
+		return "slice"
+	}
+	if rest, ok := strings.CutPrefix(path, "/api/handoffs/"); ok {
+		if id, action, _ := strings.Cut(rest, "/"); id != "" && (action == "" || action == "opened") {
+			return "slice"
+		}
+	}
 	switch path {
 	case "/api/preferences", "/api/session", "/api/folders":
 		return "slice"

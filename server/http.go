@@ -43,6 +43,7 @@ type Server struct {
 	fontsErr      error
 	filamentSlots *filamentSlotStore
 	userHeadsMu   sync.Mutex
+	handoffs      *handoffStore
 }
 
 func NewServer(c Config, jobs *JobManager, catalog *resolve.Catalog) http.Handler {
@@ -93,6 +94,7 @@ func NewServer(c Config, jobs *JobManager, catalog *resolve.Catalog) http.Handle
 	s.inspectRoutes(mux)
 	mux.Handle(compatPrefix, s.compatHandler())
 	mux.HandleFunc("POST /api/imports/url", s.importFromURL)
+	s.handoffRoutes(mux, jobs.stop)
 	mux.HandleFunc("GET /api/healthz", func(w http.ResponseWriter, r *http.Request) {
 		q, n := jobs.Counts()
 		health := healthProbe.snapshot(c.Tool)

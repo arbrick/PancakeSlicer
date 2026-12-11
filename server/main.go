@@ -59,6 +59,11 @@ type Config struct {
 	PrinterStore          *printerStore
 	Options               *cachedResponse
 	Engine                EngineBuild
+	Handoffs              bool
+	PublicURL             string
+	HandoffTTL            time.Duration
+	MaxHandoffs           int
+	HandoffMaxBytes       int64
 }
 
 func env(key, def string) string {
@@ -121,12 +126,21 @@ func parseConfig(flags *flag.FlagSet, args []string) Config {
 	flags.StringVar(&c.PrinterNetwork, "printer-network", env("ORCA_WEB_PRINTER_NETWORK", "lan"), "where printers may live, for printer connections and Send: lan (private IPv4/IPv6 ranges), CIDRs and host names, or off (ORCA_WEB_PRINTER_NETWORK)")
 	flags.StringVar(&c.ReleaseFeed, "release-feed", env("ORCA_WEB_RELEASE_FEED", ""), "GitHub owner/repo whose latest release the update notice offers; empty offers none (ORCA_WEB_RELEASE_FEED)")
 	flags.StringVar(&c.ReleaseToken, "release-token", env("ORCA_WEB_RELEASE_TOKEN", ""), "token for a private -release-feed, sent only to GitHub's API (ORCA_WEB_RELEASE_TOKEN)")
+	flags.BoolVar(&c.Handoffs, "handoffs", envBool("ORCA_WEB_HANDOFFS"), "accept model handoffs at /api/handoffs (ORCA_WEB_HANDOFFS)")
+	flags.StringVar(&c.PublicURL, "public-url", env("ORCA_WEB_PUBLIC_URL", ""), "browser-reachable base URL, required with -handoffs (ORCA_WEB_PUBLIC_URL)")
+	flags.DurationVar(&c.HandoffTTL, "handoff-ttl", envDuration("ORCA_WEB_HANDOFF_TTL", time.Hour), "how long a handoff may wait to be opened (ORCA_WEB_HANDOFF_TTL)")
+	flags.IntVar(&c.MaxHandoffs, "max-handoffs", envInt("ORCA_WEB_MAX_HANDOFFS", 64), "live handoffs (ORCA_WEB_MAX_HANDOFFS)")
+	handoffMB := flags.Int("handoff-max-mb", envInt("ORCA_WEB_HANDOFF_MAX_MB", 1024), "total MB of files of live handoffs (ORCA_WEB_HANDOFF_MAX_MB)")
 	proxies := flags.String("trusted-proxies", env("ORCA_WEB_TRUSTED_PROXIES", ""), "comma-separated trusted proxy CIDRs (ORCA_WEB_TRUSTED_PROXIES)")
 	allowedHosts := flags.String("allowed-hosts", env("ORCA_WEB_ALLOWED_HOSTS", ""), "comma-separated host names accepted in Host headers without a token (ORCA_WEB_ALLOWED_HOSTS)")
 	if err := flags.Parse(args); err != nil {
 		log.Fatal(err)
 	}
 	if err := validateSourceURL(c.SourceURL); err != nil {
+		log.Fatal(err)
+	}
+	c.HandoffMaxBytes = int64(*handoffMB) << 20
+	if err := validateHandoffConfig(c); err != nil {
 		log.Fatal(err)
 	}
 	if c.SubmitRate < 0 || math.IsNaN(c.SubmitRate) || math.IsInf(c.SubmitRate, 0) || c.SubmitBurst < 1 || c.MaxClientJobs < 0 || c.MaxQueue < -1 || c.DiskQuota < 0 {

@@ -277,8 +277,9 @@ func (s *Server) clientIP(r *http.Request) string {
 }
 
 type requestWriter struct {
-	problem bool
-	private bool
+	problem      bool
+	originalCode bool
+	private      bool
 	http.ResponseWriter
 	status int
 	bytes  uint64
@@ -338,14 +339,14 @@ func logFailure(r *http.Request, recorder *requestWriter) {
 }
 
 func (s *Server) middleware(next http.Handler) http.Handler {
-	loopbackListen := loopbackHost(s.cfg.Listen)
+	lockHost := len(s.cfg.TrustedProxies) == 0 && loopbackHost(s.cfg.Listen)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		canonical, versioned := apiPath(r.URL.Path)
 		if versioned {
 			r = r.Clone(r.Context())
 			r.URL.Path, r.URL.RawPath = canonical, ""
 		}
-		recorder := &requestWriter{ResponseWriter: w, problem: versioned}
+		recorder := &requestWriter{ResponseWriter: w, problem: versioned, originalCode: s.cfg.Handoffs && handoffPath(r.URL.Path)}
 		w = recorder
 		defer func() {
 			if v := recover(); v != nil {
@@ -397,7 +398,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 				log.Writer().Write(append(b, '\n'))
 			}()
 		}
-		if !s.hostAllowed(r, loopbackListen) {
+		if lockHost && r.Host != "" && !loopbackHost(r.Host) && s.tokens.required() {
 			fail(w, http.StatusMisdirectedRequest, "host_not_allowed")
 			return
 		}
