@@ -260,6 +260,7 @@ export interface State {
   orientPrompts: Record<number, OrientPrompt>;
   orientDismissed: number[];
   wipeTowerPos: Record<number, [number, number]>;
+  handoffId?: string;
   wipeTower: WipeTowerEstimate | null;
   orientConfirm: OrientConfirm | null;
   settingsClipboard: { kind: 'object' | 'volume'; config: Config } | null;
@@ -589,7 +590,7 @@ export function removeSelected() {
 export function deleteAll() {
   const n = state.objects.length;
   undoable('Delete all', () => setState((s) => !s.project && s.projectPlates.length ? { objects: [], selected: null, job: markStale(s.job) }
-    : { objects: [], selected: null, project: null, projectPlates: [], plateIndex: 1, wipeTowerPos: {}, projectName: null, projectMaterials: null, projectPresets: null, projectSlotValues: null, projectSlots: null, job: markStale(s.job) }));
+    : { objects: [], selected: null, project: null, projectPlates: [], plateIndex: 1, wipeTowerPos: {}, handoffId: undefined, projectName: null, projectMaterials: null, projectPresets: null, projectSlotValues: null, projectSlots: null, job: markStale(s.job) }));
   if (n) (n === 1 ? toast('deleted_object', undefined, { action: { label: 'Undo', run: undo } }) : toast('deleted_objects', { n }, { action: { label: 'Undo', run: undo } }));
 }
 

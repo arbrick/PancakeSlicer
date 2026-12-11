@@ -34,7 +34,7 @@ export function checkAllUrlFiles(checked: boolean) { update({ checked: state.fil
 const busy = () => state.phase === 'resolving' || state.phase === 'downloading' || state.phase === 'importing';
 export const urlImportBusy = busy;
 
-function uniqueFiles(files: UrlFile[]) {
+export function uniqueFiles<T extends { key?: string; url?: string }>(files: T[]) {
   const seen = new Set<string>();
   return files.filter(({ key, url }) => {
     const id = key ?? url;
@@ -53,7 +53,7 @@ async function requestFiles(url: string, signal: AbortSignal, file?: UrlFile) {
   if (!result?.files.length) throw new Error('Hmm, we couldn\'t find any downloadable 3D model files at that link.');
   return { ...result, files: uniqueFiles(result.files) };
 }
-async function assetFile(asset: UrlFile, signal: AbortSignal, current: () => boolean): Promise<File> {
+export async function assetFile(asset: UrlFile, signal: AbortSignal, current: () => boolean): Promise<File> {
   if (!asset.key || !asset.sha256) throw new Error('Oops! The server couldn\'t save the downloaded model file.');
   const response = await serviceRequest(appUrl(`/api/assets/${encodeURIComponent(asset.key)}`), { signal });
   if (!response) throw new Error('Oops! The downloaded model file couldn\'t be found.');
@@ -74,7 +74,7 @@ async function assetFile(asset: UrlFile, signal: AbortSignal, current: () => boo
   return file;
 }
 
-async function amfGeometry(file: File): Promise<File> {
+export async function amfGeometry(file: File): Promise<File> {
   if (!/\.amf$/i.test(file.name)) return file;
   const [{ AMFLoader }, { STLExporter }] = await Promise.all([
     import('three/examples/jsm/loaders/AMFLoader.js'), import('three/examples/jsm/exporters/STLExporter.js'),
