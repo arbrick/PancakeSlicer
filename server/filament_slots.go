@@ -27,6 +27,7 @@ type slotReport struct {
 	Remaining *int     `json:"remaining"`
 	Spool     *string  `json:"spool"`
 	Earlier   *string  `json:"earlier,omitempty"`
+	Unloaded  bool     `json:"unloaded,omitempty"`
 }
 
 type printerSlots struct {
@@ -165,7 +166,7 @@ func (s *Server) printerSlotsFor(key string, lib *resolve.Library) (*printerSlot
 		return nil, err
 	}
 	var out *printerSlots
-	if !ok || !st.Online || st.Trays == nil {
+	if !ok || !st.Online || st.Trays == nil && st.Toolheads == nil {
 		out = &printerSlots{Slots: []slotReport{}}
 		if last := doc.Last[key]; last != nil {
 			out.Updated, out.Slots = last.Updated, append([]slotReport{}, last.Slots...)
@@ -188,6 +189,9 @@ func (s *Server) printerSlotsFor(key string, lib *resolve.Library) (*printerSlot
 				r.Remaining = nil
 			}
 			out.Slots = append(out.Slots, r)
+		}
+		if st.Trays == nil {
+			out.Slots = toolheadSlotReports(st.Toolheads)
 		}
 		prev := doc.Last[key]
 		a, _ := json.Marshal(out.Slots)

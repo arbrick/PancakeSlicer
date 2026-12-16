@@ -29,6 +29,7 @@ type moonrakerStatus struct {
 	} `json:"display_status"`
 	Extruder *moonrakerHeater `json:"extruder"`
 	Bed      *moonrakerHeater `json:"heater_bed"`
+	moonrakerToolheadObjects
 }
 
 type moonrakerHeater struct {
@@ -50,7 +51,11 @@ func statusMoonraker(ctx context.Context, h *hostSession, base *url.URL) (Printe
 			Status moonrakerStatus `json:"status"`
 		} `json:"result"`
 	}
-	code, err := h.call(ctx, "GET", base.JoinPath("/printer/objects/query").String()+"?print_stats&virtual_sdcard&display_status&extruder&heater_bed", nil, &q)
+	objects := "?print_stats&virtual_sdcard&display_status&extruder&heater_bed"
+	if h.toolheads {
+		objects += moonrakerToolheadQuery
+	}
+	code, err := h.call(ctx, "GET", base.JoinPath("/printer/objects/query").String()+objects, nil, &q)
 	if err != nil {
 		if code == http.StatusServiceUnavailable || code == http.StatusBadRequest {
 			st.State, st.Detail = "error", err.Error()
@@ -76,6 +81,9 @@ func statusMoonraker(ctx context.Context, h *hostSession, base *url.URL) (Printe
 		}
 	}
 	applyMoonrakerJob(&st, s, metadata)
+	if h.toolheads {
+		st.Toolheads = s.toolheads()
+	}
 	if s.Extruder != nil {
 		st.Nozzle = &Temp{Actual: s.Extruder.Temperature, Target: s.Extruder.Target}
 	}

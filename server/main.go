@@ -63,6 +63,7 @@ type Config struct {
 	HandoffTTL            time.Duration
 	MaxHandoffs           int
 	HandoffMaxBytes       int64
+	ToolheadFilament      bool
 }
 
 func env(key, def string) string {
@@ -130,6 +131,7 @@ func parseConfig(flags *flag.FlagSet, args []string) Config {
 	flags.DurationVar(&c.HandoffTTL, "handoff-ttl", envDuration("ORCA_WEB_HANDOFF_TTL", time.Hour), "how long a handoff may wait to be opened (ORCA_WEB_HANDOFF_TTL)")
 	flags.IntVar(&c.MaxHandoffs, "max-handoffs", envInt("ORCA_WEB_MAX_HANDOFFS", 64), "live handoffs (ORCA_WEB_MAX_HANDOFFS)")
 	handoffMB := flags.Int("handoff-max-mb", envInt("ORCA_WEB_HANDOFF_MAX_MB", 1024), "total MB of files of live handoffs (ORCA_WEB_HANDOFF_MAX_MB)")
+	flags.BoolVar(&c.ToolheadFilament, "toolhead-filament", envBool("ORCA_WEB_TOOLHEAD_FILAMENT"), "show the filament a Moonraker printer reports per toolhead (ORCA_WEB_TOOLHEAD_FILAMENT)")
 	proxies := flags.String("trusted-proxies", env("ORCA_WEB_TRUSTED_PROXIES", ""), "comma-separated trusted proxy CIDRs (ORCA_WEB_TRUSTED_PROXIES)")
 	if err := flags.Parse(args); err != nil {
 		log.Fatal(err)
