@@ -15,6 +15,7 @@ import { slotName, tileGroups } from './slot-tiles';
 import { inkOn } from './SlotChip';
 import { EMPTY_SLOT_COLOUR, slotColour } from '../profiles/filament-colour';
 import { materialNote, mismatch, reportText, trayLibraryFilament, usePrinterSlots } from '../printers/slots';
+import { isToolheadSlot, reportForSlot, slotNote, suggestFilament } from '../printers/toolheads';
 import type { PresetType } from '../api/types';
 import { effectiveMode, getState, printerPreset, setState, toast, useStore, type State } from '../state/store';
 import { profileInfo, recordOf, selectionValues } from '../profiles/view';
@@ -100,7 +101,8 @@ function SlotRows() {
   const printer = useStore(printerRecord), slots = (printer?.slots ?? []).map((slot) => slot.filament);
   const mixes = useStore(slotMixes), physical = Math.max(1, slots.length), total = physical + Object.keys(mixes).length;
   const [chosen, choose] = useState(0), at = Math.min(chosen, total - 1), mix = at >= physical ? mixes[at] : undefined;
-  const connected = useStore(s => s.printerConnections.connections.some(c => c.printer === s.printer && c.kind === 'bambu-lan'));
+  const toolheads = useStore(s => s.printerConnections.status[s.printer]?.toolheads);
+  const connected = useStore(s => s.printerConnections.connections.some(c => c.printer === s.printer && c.kind === 'bambu-lan')) || !!toolheads;
   const read = usePrinterSlots(connected ? printer?.id : undefined), reports = read.slots;
   const linking = useStore(s => { const st = s.printerConnections.status[s.printer]; return !st || st.link === 'connecting'; });
   const listed = useStore(s => s.printerConnections.enabled !== null);
@@ -110,8 +112,15 @@ function SlotRows() {
   const types = useStore(s => slotFilaments(s).map((f, i) => { const v = selectionValues(s, 'filament', i); return f && v.state === 'ready' ? String(valueAt(v.values.filament_type, 0) ?? '') : PENDING; }).join('\n')).split('\n').map((t) => t === PENDING ? undefined : t);
   const names = useStore(s => slots.map((f) => f ? profileInfo(s, 'filament', f).name : '').join('\n')).split('\n');
   const colours = useStore(s => Array.from({ length: total }, (_, i) => slotColour(s, i)).join('\n')).split('\n');
-  const reportOf = (i: number) => reports?.online ? reports.slots.find((r) => r.slot === printer?.slots[i]?.tray) : undefined;
-  const inTray = useStore(s => slots.map((f, i) => f || !printer ? '' : trayLibraryFilament(s, printer.id, reportOf(i)) ?? '').join('\n')).split('\n');
+  const reportOf = (i: number) => reports?.online ? reportForSlot(reports.slots, printer?.slots ?? [], i) : undefined;
+  const inTray = useStore(s => slots.map((f, i) => {
+    const r = reportOf(i);
+    if (!printer || !r) return '';
+    if (!isToolheadSlot(r.slot)) return f ? '' : trayLibraryFilament(s, printer.id, r) ?? '';
+    if (f && !mismatch(r.tray.type, types[i] ?? '')) return '';
+    const found = r.tray.type ? suggestFilament(toolheads?.[i], s.records.filaments) : undefined;
+    return found && found !== f ? found : '';
+  }).join('\n')).split('\n');
   const live = awaiting || !!reports?.online;
   const unknown = !listed || awaiting || (!!reports?.online && types.some((t, i) => !!slots[i] && t === undefined));
   const group = useRef<HTMLDivElement>(null), [kept, setKept] = useState<number | null>(null);
@@ -126,7 +135,7 @@ function SlotRows() {
   const loadedColour = (i: number) => { const r = reportOf(i); return r?.tray.type && /^#[\da-f]{6}/i.test(r.tray.colour) ? r.tray.colour.slice(0, 7).toUpperCase() : undefined; };
   const noteOf = (i: number) => {
     const r = reportOf(i), now = slots[i] ? materialNote(r?.tray.type ?? '', names[i], types[i]) : null, held = bootSlots?.[i]?.note;
-    return now ?? (slots[i] && types[i] === undefined && held ? materialNote(held.tray, names[i] || held.name, held.type) : null);
+    return slotNote(r, now ?? (slots[i] && types[i] === undefined && held ? materialNote(held.tray, names[i] || held.name, held.type) : null));
   };
   const tile = (i: number) => {
     const r = reportOf(i), isMix = i >= physical, picked = isMix || !!slots[i], loaded = loadedColour(i);

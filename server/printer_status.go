@@ -258,7 +258,7 @@ func (h *statusHub) run(ctx context.Context, mon *monitor) {
 			case "flashforge":
 				err = pollFlashforge(ctx, p, publish, mon.poke)
 			default:
-				err = pollHost(ctx, p, secret, publish, mon.poke)
+				err = pollHost(ctx, p, secret, h.m.toolheadFilament, publish, mon.poke)
 			}
 		}
 		if ctx.Err() != nil {
@@ -287,7 +287,7 @@ func (h *statusHub) run(ctx context.Context, mon *monitor) {
 	}
 }
 
-func pollHost(ctx context.Context, p *PrinterConfig, secret string, publish func(PrinterStatus), poke chan struct{}) error {
+func pollHost(ctx context.Context, p *PrinterConfig, secret string, toolheads bool, publish func(PrinterStatus), poke chan struct{}) error {
 	if p.Kind == "elegoolink" {
 		return pollElegoo(ctx, p, secret, publish, poke)
 	}
@@ -295,6 +295,7 @@ func pollHost(ctx context.Context, p *PrinterConfig, secret string, publish func
 	if err != nil {
 		return err
 	}
+	h.toolheads = toolheads
 	if p.Kind == "duet" {
 		if _, err := duetConnect(ctx, h, base); err != nil {
 			return err

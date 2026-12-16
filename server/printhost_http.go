@@ -234,12 +234,13 @@ func printerMessage(resp *http.Response) string {
 }
 
 type hostSession struct {
-	client  *http.Client
-	printer *PrinterConfig
-	secret  string
-	digest  map[string]string
-	nc      int
-	session string
+	client    *http.Client
+	printer   *PrinterConfig
+	secret    string
+	digest    map[string]string
+	nc        int
+	session   string
+	toolheads bool
 }
 
 func (h *hostSession) authorize(req *http.Request) {

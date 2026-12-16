@@ -419,6 +419,8 @@ type SendManager struct {
 	cameras *cameraHub
 	hub     *statusHub
 	history *sendHistory
+
+	toolheadFilament bool
 }
 
 const sendBurst = 3

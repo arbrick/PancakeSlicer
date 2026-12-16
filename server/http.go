@@ -48,6 +48,7 @@ type Server struct {
 
 func NewServer(c Config, jobs *JobManager, catalog *resolve.Catalog) http.Handler {
 	s := &Server{cfg: c, jobs: jobs, catalog: catalog, library: &libraryStore{dir: c.DataDir}, sends: NewSendManager(c.PrinterStore), filamentSlots: newFilamentSlotStore(filepath.Join(c.DataDir, "printers"))}
+	s.sends.toolheadFilament = c.ToolheadFilament
 	var err error
 	s.tokens, err = newTokenStore(c.DataDir)
 	if err == nil && c.BearerToken != "" {
