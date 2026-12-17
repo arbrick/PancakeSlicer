@@ -310,6 +310,7 @@ func (h *destinationHarness) job(change func(*Job)) *Job {
 
 func (h *destinationHarness) request(method, path, body string, header ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Host = "localhost"
 	for i := 0; i+1 < len(header); i += 2 {
 		r.Header.Set(header[i], header[i+1])
 	}
@@ -616,14 +617,14 @@ func TestDestinationScopes(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/jobs/{id}/send-to/{destination}", server.sendToDestination)
 	h.handler = server.middleware(mux)
-	_, admin, err := tokens.create(nil, "admin", []string{"admin"})
+	_, admin, err := tokens.create(nil, "admin", []string{"admin"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	actor := tokens.bySecret(admin)
 	secret := map[string]string{"admin": admin}
 	for _, scope := range []string{"read", "slice", "print"} {
-		if _, secret[scope], err = tokens.create(actor, scope, []string{scope}); err != nil {
+		if _, secret[scope], err = tokens.create(actor, scope, []string{scope}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
