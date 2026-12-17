@@ -58,12 +58,20 @@ func (c *flashforgeConsole) command(cmd string, timeout time.Duration) (string, 
 		return "", netError(err, "the printer")
 	}
 	var lines []string
+	var total int
 	for {
-		line, err := c.r.ReadString('\n')
+		raw, err := c.r.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			return "", errors.New("Flashforge printer sent an unexpectedly large reply.")
+		}
 		if err != nil {
 			return "", netError(err, "the printer")
 		}
-		line = strings.TrimSpace(line)
+		total += len(raw)
+		if total > 64<<10 || len(lines) >= 256 {
+			return "", errors.New("Flashforge printer sent an unexpectedly large reply.")
+		}
+		line := strings.TrimSpace(string(raw))
 		if strings.EqualFold(line, "ok") {
 			return strings.Join(lines, "\n"), nil
 		}

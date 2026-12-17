@@ -21,14 +21,13 @@ const FILAMENT_KEYS = ['extruder', 'wall_filament', 'sparse_infill_filament', 's
 export function plateSlots(s: State): number[] {
   const slots = slotFilaments(s).length, out = new Set<number>();
   const settings = (c: Config) => { for (const key of FILAMENT_KEYS) { const n = Number(c[key]); if (n > 0) out.add(n); } };
-  let all = false;
   for (const o of s.objects) {
     const object = o.extruder || 1;
-    out.add(object); settings(o.settings); all ||= !!paintOf(o, 'color');
-    for (const v of o.volumes ?? []) { out.add(v.extruder || object); settings(v.settings); all ||= v.type === 'part' && !!paintOf(v, 'color'); }
+    out.add(object); settings(o.settings); for (const n of paintedSlots(o)) out.add(n);
+    for (const v of o.volumes ?? []) { out.add(v.extruder || object); settings(v.settings); }
     for (const r of o.ranges ?? []) { out.add(object); settings(r.settings); }
   }
-  return Array.from({ length: slots }, (_, i) => i + 1).filter((n) => all || out.has(n));
+  return Array.from({ length: slots }, (_, i) => i + 1).filter((n) => out.has(n));
 }
 
 export function slotIssues(s: State): SlotIssues {

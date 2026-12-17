@@ -2,7 +2,7 @@ import { savePreferences } from '../saved-preferences';
 import { Dropdown } from './Dropdown';
 import { preloadable } from '../preloadable';
 import { Check } from './Check';
-import { Suspense, useState, useSyncExternalStore } from 'react';
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { markStale, setState, useStore } from '../state/store';
 import { setThemePref, subscribeTheme, themePref, type ThemePref } from '../theme';
 import { cameraPrefsSnapshot, setCameraPrefs, subscribeCamera, type CameraPrefs } from '../camera';
@@ -40,6 +40,41 @@ function Preferences() {
   const camera = useSyncExternalStore(subscribeCamera, cameraPrefsSnapshot);
   const developerMode = useStore((s) => s.developerMode);
   const mixed = useStore((s) => s.mixedTemperatures);
+  const desktop = window.orcaDesktop;
+  const [localAccess, setLocalAccess] = useState<{ enabled: boolean; printerControl: boolean; url: string; binaryPath: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    desktop?.localAccess?.().then((info) => { if (active) setLocalAccess(info); }).catch(() => {});
+    return () => { active = false; };
+  }, [desktop]);
+
+  const updateLocalAccess = (patch: { enabled?: boolean; printerControl?: boolean }) => {
+    if (!desktop?.setLocalAccess || !localAccess) return;
+    const next = {
+      enabled: patch.enabled ?? localAccess.enabled,
+      printerControl: patch.printerControl ?? localAccess.printerControl,
+    };
+    desktop.setLocalAccess(next).then(setLocalAccess).catch(() => {});
+  };
+
+  const copyMcpConfig = () => {
+    if (!localAccess?.binaryPath) return;
+    const config = JSON.stringify({
+      mcpServers: {
+        pancakeslicer: {
+          command: localAccess.binaryPath,
+          args: ['mcp'],
+        },
+      },
+    }, null, 2);
+    navigator.clipboard.writeText(config).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {});
+  };
+
   return (
     <Modal size="m" label="Preferences" onClose={close}>
       <ModalTitle title="Preferences" onClose={close} />
@@ -53,6 +88,14 @@ function Preferences() {
             onChange={(e) => { const v = Number(e.target.value); if (v >= 0.05 && v <= 2) setCameraPrefs({ orbitMult: v }); }} /></label>
         <label className="modal-check"><Check checked={camera.zoomToMouse} onCheckedChange={(next) => setCameraPrefs({ zoomToMouse: next })} />Zoom to mouse position</label>
         <label className="modal-check"><Check checked={camera.reverseZoom} onCheckedChange={(next) => setCameraPrefs({ reverseZoom: next })} />Reverse zoom direction</label>
+        {localAccess && (
+          <>
+            <h3 className="modal-group">CLI &amp; MCP</h3>
+            <label className="modal-check"><Check checked={localAccess.enabled} onCheckedChange={(next) => updateLocalAccess({ enabled: next })} />Allow local CLI and MCP</label>
+            <label className="modal-check"><Check checked={localAccess.printerControl} disabled={!localAccess.enabled} onCheckedChange={(next) => updateLocalAccess({ printerControl: next })} />Allow printer control</label>
+            <div className="form-row"><span>MCP client config</span><button type="button" className="btn-secondary" disabled={!localAccess.enabled} onClick={copyMcpConfig}>{copied ? 'Copied' : 'Copy JSON'}</button></div>
+          </>
+        )}
         <h3 className="modal-group">Advanced</h3>
         <label className="modal-check"><Check checked={developerMode} onCheckedChange={(next) => setDeveloperMode(next)} />Developer mode</label>
         {<label className="modal-check"><Check checked={mixed} onCheckedChange={(next) => setMixedTemperatures(next)} />Allow mixed filament temperatures</label>}

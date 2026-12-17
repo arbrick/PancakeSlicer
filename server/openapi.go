@@ -53,6 +53,9 @@ func apiOperations() []apiOperation {
 		{"post", "/slices/{id}/retry", "retrySlice", nil, SliceView{}, ""},
 		{"get", "/slices/{id}/gcode", "downloadSlice", nil, nil, "application/octet-stream"},
 		{"get", "/slices/{id}/moves", "getSliceMoves", nil, nil, "application/octet-stream"},
+		{"get", "/slices/{id}/inspect", "inspectSlice", nil, SliceInspect{}, ""},
+		{"get", "/slices/{id}/compare", "compareSlices", nil, SliceCompare{}, ""},
+		{"get", "/slices/{id}/render", "renderSlice", nil, nil, "image/png"},
 		{"get", "/slices/{id}/gcode-lines", "getGcodeLines", nil, nil, "application/octet-stream"},
 		{"get", "/slices/{id}/surface-grid", "getSurfaceGrid", nil, object{}, ""},
 		{"get", "/slices/{id}/bambu-mapping", "getBambuMapping", nil, object{}, ""},
@@ -108,6 +111,7 @@ func apiOperations() []apiOperation {
 		{"get", "/printer-connections/{printer}/camera/{camera}", "cameraStream", nil, nil, "multipart/x-mixed-replace"},
 		{"get", "/printer-connections/{printer}/job-thumbnail", "jobThumbnail", nil, nil, "image/png"},
 		{"post", "/printer-connections/{printer}/ams", "refreshAMS", nil, object{}, ""},
+		{"post", "/printer-connections/{printer}/files", "sendFile", nil, Transfer{}, "application/octet-stream"},
 		{"post", "/printer-connections/{printer}/tray", "setTray", struct {
 			Slot     string `json:"slot"`
 			Colour   string `json:"colour" doc:"Hex colour as #RRGGBB"`
@@ -179,9 +183,10 @@ func apiOperations() []apiOperation {
 }
 
 var apiQueries = map[string][]string{
-	"getSlice": {"request"}, "downloadSlice": {"piece"}, "getSliceMoves": {"extended"}, "getGcodeLines": {"block"},
+	"getSlice": {"request", "full"}, "listSlices": {"full"}, "downloadSlice": {"piece"}, "getSliceMoves": {"extended"}, "compareSlices": {"to"},
+	"renderSlice": {"mode", "layer", "z", "bbox", "zoom", "color_by", "show_travels", "compare_to"}, "getGcodeLines": {"block"},
 	"sendPlan": {"printer"}, "listMethods": {"printer"}, "listSends": {"printer", "offset", "limit"},
-	"listProjects": {"archived"}, "getProject": {"archived"},
+	"sendFile": {"name", "start"}, "listProjects": {"archived"}, "getProject": {"archived"},
 }
 
 func (op apiOperation) scope() string {

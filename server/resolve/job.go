@@ -1,7 +1,6 @@
 package resolve
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -521,6 +520,9 @@ func (c *Catalog) Job(lib *Library, in Request) (*SliceConfig, error) {
 		}
 		values := mergeNozzleSpeeds(perNozzle, used, process)
 		layer(values, func(k string) string {
+			if _, ok := in.Project.Process[k]; ok {
+				return "project"
+			}
 			if _, ok := print.Values[k]; ok {
 				return "record"
 			}
@@ -858,6 +860,43 @@ func printUsedSlots(plate []int, config map[string]json.RawMessage, slots int) m
 	return used
 }
 
+func paintStates(text string) ([]int, bool) {
+	k := len(text)
+	next := func() (int, bool) {
+		if k--; k < 0 {
+			return 0, false
+		}
+		n, err := strconv.ParseUint(text[k:k+1], 16, 8)
+		return int(n), err == nil
+	}
+	var states []int
+	for k > 0 {
+		n, ok := next()
+		if !ok || n != 0b0011 && n&0b11 != 0 {
+			return nil, false
+		}
+		state := n >> 2
+		if n == 0b0011 {
+			continue
+		} else if state == 3 {
+			if state, ok = next(); !ok {
+				return nil, false
+			} else if state == 0b1111 {
+				state, ok = next()
+				state += 15
+			}
+			state += 3
+		}
+		if !ok {
+			return nil, false
+		}
+		if state > 0 {
+			states = append(states, state)
+		}
+	}
+	return states, true
+}
+
 func PlateUsedSlots(plate []byte, slots int) ([]int, error) {
 	type settings map[string]json.RawMessage
 	var doc struct {
@@ -888,16 +927,34 @@ func PlateUsedSlots(plate []byte, slots int) ([]int, error) {
 			}
 		}
 	}
-	painted := func(raw json.RawMessage) bool { return bytes.Contains(raw, []byte(`"color"`)) }
+	painted := func(raw json.RawMessage) {
+		if len(raw) == 0 {
+			return
+		}
+		var paint struct {
+			Color map[string]string `json:"color"`
+		}
+		if json.Unmarshal(raw, &paint) != nil {
+			all = true
+			return
+		}
+		for _, text := range paint.Color {
+			states, ok := paintStates(text)
+			all = all || !ok
+			for _, n := range states {
+				used[n] = true
+			}
+		}
+	}
 	for _, o := range doc.Objects {
 		object := max(o.Extruder, 1)
 		used[object] = true
 		fromSettings(o.Settings)
-		all = all || painted(o.Paint)
+		painted(o.Paint)
 		for _, v := range o.Volumes {
 			used[cmp.Or(v.Extruder, object)] = true
 			fromSettings(v.Settings)
-			all = all || painted(v.Paint)
+			painted(v.Paint)
 		}
 		for _, r := range o.Ranges {
 			used[cmp.Or(r.Extruder, object)] = true

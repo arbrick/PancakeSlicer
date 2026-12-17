@@ -53,7 +53,9 @@ declare global {
     readLaunchFiles?(after: number): Promise<{ id: number; files: { index: number; name: string; data: Uint8Array<ArrayBuffer>; lastModified: number }[] } | null>;
     acceptLaunchFile?(id: number, index: number): Promise<void>;
     bambuConnect?(jobId: string, filename: string): Promise<void>;
-    showDeviceUi?(address: string | null, apiAddress?: string): Promise<void> } }
+    showDeviceUi?(address: string | null, apiAddress?: string): Promise<void>;
+    localAccess?(): Promise<{ enabled: boolean; printerControl: boolean; url: string; binaryPath: string }>;
+    setLocalAccess?(opts: { enabled: boolean; printerControl: boolean }): Promise<{ enabled: boolean; printerControl: boolean; url: string; binaryPath: string }> } }
 }
 const storageListeners = new Set<() => void>();
 let pendingReferenceWrites = 0;

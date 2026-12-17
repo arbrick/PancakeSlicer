@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,11 +77,10 @@ func (s *Server) specProfiles(req *JobRequest, spec *SliceSpec) error {
 	if settings == nil {
 		settings = map[string]json.RawMessage{}
 	}
-	for key := range settings {
-		if resolve.OptionKind(key) == "" || resolve.HiddenSetting(key) {
-			return fmt.Errorf("unknown or unavailable setting %q", key)
-		}
+	if err := checkSettings(settings); err != nil {
+		return err
 	}
+	slotNames := slices.DeleteFunc(append([]string{spec.Slot}, spec.Slots...), func(v string) bool { return strings.TrimSpace(v) == "" })
 	if spec.Method != "" && spec.Method != "auto" {
 		found := false
 		for _, method := range methodTable.Methods {
@@ -111,56 +111,84 @@ func (s *Server) specProfiles(req *JobRequest, spec *SliceSpec) error {
 		if err != nil {
 			return err
 		}
-		keys := sortedProfileIDs(lib.Printers)
-		for _, id := range keys {
-			p := lib.Printers[id]
-			if p.Live() && (id == spec.Printer.Name || strings.EqualFold(p.Name, spec.Printer.Name)) {
-				in = &resolve.Request{Printer: id, Print: p.Process}
-				if spec.Process != nil {
-					in.Print = ""
-					for _, key := range sortedProfileIDs(lib.Processes) {
-						item := lib.Processes[key]
-						if item.Live() && (key == spec.Process.Name || strings.EqualFold(item.Name, spec.Process.Name)) {
-							in.Print = key
-							break
-						}
-					}
-					if in.Print == "" {
-						return fmt.Errorf("couldn't find process %q", spec.Process.Name)
-					}
+		id, err := pickName("printer", spec.Printer.Name, lib.Printers, false)
+		if id == "" && err == nil && s.inlineVariant(spec.Printer) == "" {
+			id, err = pickName("printer", spec.Printer.Name, lib.Printers, true)
+		}
+		if err != nil {
+			return err
+		}
+		if p := lib.Printers[id]; p != nil {
+			in = &resolve.Request{Printer: id, Print: p.Process}
+			if spec.Process != nil {
+				in.Print, err = pickName("process", spec.Process.Name, lib.Processes, true)
+				if err != nil {
+					return err
 				}
 				if in.Print == "" {
-					for _, key := range sortedProfileIDs(lib.Processes) {
-						if lib.Processes[key].Live() {
-							in.Print = key
-							break
+					return fmt.Errorf("couldn't find process %q", spec.Process.Name)
+				}
+			}
+			if in.Print == "" {
+				for _, key := range sortedProfileIDs(lib.Processes) {
+					if lib.Processes[key].Live() {
+						in.Print = key
+						break
+					}
+				}
+			}
+			var selection []resolve.Slot
+			switch {
+			case len(slotNames) > 0:
+				if selection, err = pickSlots(p, slotNames); err != nil {
+					return err
+				}
+				if spec.Filaments != nil && !spec.Filaments.Loaded {
+					if len(spec.Filaments.List) != len(selection) {
+						return fmt.Errorf("pass one filament per slot: %d slots, %d filaments", len(selection), len(spec.Filaments.List))
+					}
+					for i, ref := range spec.Filaments.List {
+						filament, err := pickName("filament", ref.Name, lib.Filaments, true)
+						if err != nil {
+							return err
 						}
+						if filament == "" {
+							return fmt.Errorf("couldn't find filament %q", ref.Name)
+						}
+						selection[i].Filament = filament
 					}
 				}
-				if spec.Filaments == nil || spec.Filaments.Loaded {
-					for _, slot := range p.Slots {
-						in.Filaments = append(in.Filaments, slot.Filament)
-						in.Slots = append(in.Slots, slot.ID)
-					}
-				} else {
-					selection, err := selectFilamentSlots(lib, p, spec.Filaments.List)
-					if err != nil {
-						return err
-					}
-					libCopy, printerCopy := *lib, *p
-					libCopy.Printers = maps.Clone(lib.Printers)
-					printerCopy.Slots = slices.Clone(p.Slots)
-					libCopy.Printers[id] = &printerCopy
-					lib = &libCopy
-					for _, slot := range selection {
-						in.Filaments = append(in.Filaments, slot.Filament)
-						in.Slots = append(in.Slots, slot.ID)
-						printerCopy.Slots[p.SlotIndex(slot.ID)] = slot
+				for _, slot := range selection {
+					if slot.Filament == "" {
+						return fmt.Errorf("slot %s has no filament assigned—pass a filament for it", cmp.Or(slot.Tray, slot.ID))
 					}
 				}
-				break
+			case spec.Filaments == nil || spec.Filaments.Loaded:
+				for _, slot := range p.Slots {
+					in.Filaments = append(in.Filaments, slot.Filament)
+					in.Slots = append(in.Slots, slot.ID)
+				}
+			default:
+				if selection, err = selectFilamentSlots(lib, p, spec.Filaments.List); err != nil {
+					return err
+				}
+			}
+			if selection != nil {
+				libCopy, printerCopy := *lib, *p
+				libCopy.Printers = maps.Clone(lib.Printers)
+				printerCopy.Slots = slices.Clone(p.Slots)
+				libCopy.Printers[id] = &printerCopy
+				lib = &libCopy
+				for _, slot := range selection {
+					in.Filaments = append(in.Filaments, slot.Filament)
+					in.Slots = append(in.Slots, slot.ID)
+					printerCopy.Slots[p.SlotIndex(slot.ID)] = slot
+				}
 			}
 		}
+	}
+	if len(slotNames) > 0 && (in == nil || spec.Library != nil) {
+		return errors.New("slot targeting only works with a saved library printer")
 	}
 	if in == nil {
 		return s.directProfiles(req, spec, settings)
@@ -362,18 +390,14 @@ func selectFilamentSlots(lib *resolve.Library, printer *resolve.Printer, refs []
 	if len(refs) == 0 || len(refs) > len(printer.Slots) {
 		return nil, fmt.Errorf("pass 1 to %d filament profiles", len(printer.Slots))
 	}
-	ids := sortedProfileIDs(lib.Filaments)
 	slots := make([]resolve.Slot, len(refs))
 	used := map[string]bool{}
 	for i, ref := range refs {
-		for _, id := range ids {
-			item := lib.Filaments[id]
-			if item.Live() && (id == ref.Name || strings.EqualFold(item.Name, ref.Name)) {
-				slots[i].Filament = id
-				break
-			}
+		id, err := pickName("filament", ref.Name, lib.Filaments, true)
+		if err != nil {
+			return nil, err
 		}
-		if slots[i].Filament == "" {
+		if slots[i].Filament = id; id == "" {
 			return nil, fmt.Errorf("couldn't find filament %q", ref.Name)
 		}
 		for _, slot := range printer.Slots {
@@ -396,4 +420,157 @@ func selectFilamentSlots(lib *resolve.Library, printer *resolve.Printer, refs []
 		}
 	}
 	return slots, nil
+}
+
+type namedRecord interface {
+	comparable
+	Live() bool
+}
+
+func recordName(record any) string {
+	switch r := record.(type) {
+	case *resolve.Printer:
+		return r.Name
+	case *resolve.Process:
+		return r.Name
+	case *resolve.Filament:
+		return r.Name
+	}
+	return ""
+}
+
+func pickName[T namedRecord](kind, query string, records map[string]T, fuzzy bool) (string, error) {
+	ids := sortedProfileIDs(records)
+	names := make(map[string]string, len(ids))
+	for _, id := range ids {
+		var zero T
+		if records[id] != zero && records[id].Live() {
+			names[id] = recordName(records[id])
+		}
+	}
+	return matchName(kind, query, ids, names, fuzzy)
+}
+
+func matchName(kind, query string, ids []string, names map[string]string, fuzzy bool) (string, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return "", nil
+	}
+	if _, ok := names[query]; ok {
+		return query, nil
+	}
+	words := strings.Fields(strings.ToLower(query))
+	var partial []string
+	for _, id := range ids {
+		name, ok := names[id]
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(name, query) {
+			return id, nil
+		}
+		hay := strings.ToLower(name + " " + id)
+		if fuzzy && !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(hay, w) }) {
+			partial = append(partial, id)
+		}
+	}
+	switch len(partial) {
+	case 0:
+		return "", nil
+	case 1:
+		return partial[0], nil
+	}
+	labels := make([]string, len(partial))
+	for i, id := range partial {
+		labels[i] = cmp.Or(names[id], id)
+	}
+	return "", fmt.Errorf("%q matches more than one %s: %s", query, kind, strings.Join(labels, ", "))
+}
+
+func pickSlots(p *resolve.Printer, want []string) ([]resolve.Slot, error) {
+	picked := make([]resolve.Slot, 0, len(want))
+	for _, w := range want {
+		w = strings.TrimSpace(w)
+		i := slices.IndexFunc(p.Slots, func(s resolve.Slot) bool { return s.ID == w || s.Tray != "" && strings.EqualFold(s.Tray, w) })
+		if n, err := strconv.Atoi(w); i < 0 && err == nil && n >= 1 && n <= len(p.Slots) {
+			i = n - 1
+		}
+		if i < 0 {
+			choices := make([]string, len(p.Slots))
+			for j, s := range p.Slots {
+				choices[j] = strconv.Itoa(j + 1)
+				if s.Tray != "" {
+					choices[j] += " (" + s.Tray + ")"
+				}
+			}
+			return nil, fmt.Errorf("%s has no slot %q; pick one of %s", cmp.Or(p.Name, p.ID), w, strings.Join(choices, ", "))
+		}
+		if slices.ContainsFunc(picked, func(s resolve.Slot) bool { return s.ID == p.Slots[i].ID }) {
+			return nil, fmt.Errorf("slot %q is picked twice", w)
+		}
+		picked = append(picked, p.Slots[i])
+	}
+	return picked, nil
+}
+
+func checkSettings(settings map[string]json.RawMessage) error {
+	for _, key := range sortedProfileIDs(settings) {
+		if resolve.OptionKind(key) == "" || resolve.HiddenSetting(key) {
+			msg := fmt.Sprintf("unknown or unavailable setting %q", key)
+			if near := closestKeys(key, resolve.OptionKeys(), 5); len(near) > 0 {
+				msg += "; did you mean " + strings.Join(near, ", ") + "?"
+			}
+			return errors.New(msg)
+		}
+		values := resolve.OptionEnum(key)
+		var text string
+		if len(values) > 0 && json.Unmarshal(settings[key], &text) == nil && !slices.Contains(values, resolve.CanonicalText(key, text)) {
+			return fmt.Errorf("%s can't be %q; pick one of %s", key, text, strings.Join(values, ", "))
+		}
+	}
+	return nil
+}
+
+func closestKeys(key string, keys []string, limit int) []string {
+	key = strings.ToLower(key)
+	type scored struct {
+		key   string
+		score int
+	}
+	var near []scored
+	for _, k := range keys {
+		d := editDistance(key, k)
+		if strings.Contains(k, key) || strings.Contains(key, k) {
+			d = min(d, 1+max(len(k)-len(key), len(key)-len(k))/4)
+		}
+		if d <= max(2, len(key)/3) {
+			near = append(near, scored{k, d})
+		}
+	}
+	sort.SliceStable(near, func(i, j int) bool { return near[i].score < near[j].score })
+	out := make([]string, 0, limit)
+	for _, n := range near[:min(limit, len(near))] {
+		out = append(out, n.key)
+	}
+	return out
+}
+
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }

@@ -38,11 +38,13 @@ type Token struct {
 	Ephemeral  bool      `json:"ephemeral,omitempty" doc:"Only lasts for this run of the service (the desktop app's own token)"`
 	Configured bool      `json:"configured,omitempty" doc:"Set by ORCA_WEB_BEARER_TOKEN; replaced when that variable changes"`
 	Hash       string    `json:"hash,omitempty"`
+	revocable  bool
 }
 
 type tokenRequest struct {
-	Name   string   `json:"name"`
-	Scopes []string `json:"scopes"`
+	Name      string   `json:"name"`
+	Scopes    []string `json:"scopes"`
+	Ephemeral bool     `json:"ephemeral,omitempty"`
 }
 
 type createdToken struct {
@@ -173,7 +175,7 @@ func mintToken(id, name string, scopes []string, secret string) (Token, string) 
 	return Token{ID: id, Name: name, Scopes: slices.Compact(scopes), Created: time.Now().UTC(), Hash: hashSecret(secret)}, secret
 }
 
-func (st *tokenStore) create(actor *Token, name string, scopes []string) (Token, string, error) {
+func (st *tokenStore) create(actor *Token, name string, scopes []string, ephemeral bool) (Token, string, error) {
 	if !tokenName.MatchString(name) || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return Token{}, "", errors.New("give the token a name between 1 and 80 characters")
 	}
@@ -188,8 +190,20 @@ func (st *tokenStore) create(actor *Token, name string, scopes []string) (Token,
 	if len(st.doc.Tokens)+len(st.ephemeral) > 0 && (actor == nil || st.byIDLocked(actor.ID) == nil || !actor.allows("admin")) {
 		return Token{}, "", errTokenRequired
 	}
-	if len(st.doc.Tokens) == 0 && len(st.ephemeral) == 0 && !slices.Contains(scopes, "admin") {
-		return Token{}, "", errFirstTokenAdmin
+	if len(st.doc.Tokens) == 0 && len(st.ephemeral) == 0 {
+		if ephemeral {
+			return Token{}, "", errTokenRequired
+		}
+		if !slices.Contains(scopes, "admin") {
+			return Token{}, "", errFirstTokenAdmin
+		}
+	}
+	if ephemeral {
+		t, secret := mintToken(st.newTokenIDLocked(), name, scopes, "")
+		t.Ephemeral = true
+		t.revocable = true
+		st.ephemeral = append(st.ephemeral, t)
+		return t, secret, nil
 	}
 	for _, t := range st.doc.Tokens {
 		if t.Name == name {
@@ -227,6 +241,11 @@ func (st *tokenStore) revoke(id string) (bool, error) {
 	defer st.mu.Unlock()
 	if err := st.loadLocked(); err != nil {
 		return false, err
+	}
+	if e := slices.IndexFunc(st.ephemeral, func(t Token) bool { return t.ID == id && t.revocable }); e >= 0 {
+		st.ephemeral = slices.Delete(st.ephemeral, e, e+1)
+		st.ephemeralSessions = slices.DeleteFunc(st.ephemeralSessions, func(s tokenSession) bool { return s.Token == id })
+		return true, nil
 	}
 	i := slices.IndexFunc(st.doc.Tokens, func(t Token) bool { return t.ID == id })
 	if i < 0 {

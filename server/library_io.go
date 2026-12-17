@@ -277,8 +277,7 @@ func readPresetFiles(name string, data []byte) []parsedPreset {
 			continue
 		}
 		count++
-		total += f.UncompressedSize64
-		if count > importMaxEntries || f.UncompressedSize64 > importMaxEntry || total > importMaxFile {
+		if count > importMaxEntries || f.UncompressedSize64 > importMaxEntry {
 			out = append(out, parsedPreset{File: name + "/" + f.Name, Name: base, Error: "this archive has too many files or is too large, so the remaining files were skipped"})
 			break
 		}
@@ -292,6 +291,11 @@ func readPresetFiles(name string, data []byte) []parsedPreset {
 		if err != nil {
 			out = append(out, parsedPreset{File: name + "/" + f.Name, Name: base, Error: err.Error()})
 			continue
+		}
+		total += uint64(len(body))
+		if len(body) > importMaxEntry || total > importMaxFile {
+			out = append(out, parsedPreset{File: name + "/" + f.Name, Name: base, Error: "this archive has too many files or is too large, so the remaining files were skipped"})
+			break
 		}
 		out = append(out, parsePreset(body, name+"/"+f.Name))
 	}
@@ -1533,9 +1537,12 @@ func archiveReader(zr *zip.Reader) func(string) []byte {
 		for _, f := range zr.File {
 			if strings.EqualFold(f.Name, path) && f.UncompressedSize64 <= importMaxFile {
 				if rc, err := f.Open(); err == nil {
-					b, _ := io.ReadAll(rc)
+					b, err := io.ReadAll(io.LimitReader(rc, importMaxFile+1))
 					rc.Close()
-					return b
+					if err == nil && len(b) <= importMaxFile {
+						return b
+					}
+					return nil
 				}
 			}
 		}

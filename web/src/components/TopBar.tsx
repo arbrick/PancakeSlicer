@@ -73,7 +73,7 @@ export function TopBar() {
   const hasMeshes = useStore((s) => s.objects.some((o) => !o.project?.placeholder));
   const pasteEnabled = useStore(canPaste);
   const mock = useStore((s) => s.api?.mock);
-  const name = useStore((s) => (s.project?.name ?? s.objects[0]?.name)?.replace(/\.(stl|obj|3mf|drc)$/i, ''));
+  const name = useStore((s) => (s.projectName ?? s.project?.name ?? s.objects[0]?.name)?.replace(/\.(stl|obj|3mf|drc)$/i, ''));
   const toolpaths = useSyncExternalStore(subscribeVisibleToolpaths, () => !!visibleToolpaths());
   const tab = useStore((st) => st.tab);
   const exportName = name;

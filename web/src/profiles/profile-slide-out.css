@@ -1,4 +1,4 @@
-:where(.orca-parity) .profile-slide-out { position: absolute; inset: 0; z-index: 20; display: flex; background: var(--panel); color: var(--ink); border-left: 1px solid var(--line);
+:where(.orca-parity) .profile-slide-out { position: absolute; inset: 0; z-index: 47; display: flex; background: var(--panel); color: var(--ink); border-left: 1px solid var(--line);
   box-shadow: var(--shadow-pop); outline: 0; clip-path: inset(0 0 0 0); will-change: clip-path; animation: pso-open 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 :where(.orca-parity) .profile-slide-out[data-state=closing] { animation: pso-close 150ms cubic-bezier(0.4, 0, 1, 1) both; }
 @keyframes pso-open { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }

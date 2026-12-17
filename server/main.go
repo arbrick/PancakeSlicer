@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -51,6 +52,7 @@ type Config struct {
 	RequestLog            bool
 	Metrics               bool
 	TrustedProxies        []netip.Prefix
+	AllowedHosts          []string
 	PrinterNetwork        string
 	Destinations          []destination
 	ReleaseFeed           string
@@ -133,6 +135,7 @@ func parseConfig(flags *flag.FlagSet, args []string) Config {
 	handoffMB := flags.Int("handoff-max-mb", envInt("ORCA_WEB_HANDOFF_MAX_MB", 1024), "total MB of files of live handoffs (ORCA_WEB_HANDOFF_MAX_MB)")
 	flags.BoolVar(&c.ToolheadFilament, "toolhead-filament", envBool("ORCA_WEB_TOOLHEAD_FILAMENT"), "show the filament a Moonraker printer reports per toolhead (ORCA_WEB_TOOLHEAD_FILAMENT)")
 	proxies := flags.String("trusted-proxies", env("ORCA_WEB_TRUSTED_PROXIES", ""), "comma-separated trusted proxy CIDRs (ORCA_WEB_TRUSTED_PROXIES)")
+	allowedHosts := flags.String("allowed-hosts", env("ORCA_WEB_ALLOWED_HOSTS", ""), "comma-separated host names accepted in Host headers without a token (ORCA_WEB_ALLOWED_HOSTS)")
 	if err := flags.Parse(args); err != nil {
 		log.Fatal(err)
 	}
@@ -153,6 +156,18 @@ func parseConfig(flags *flag.FlagSet, args []string) Config {
 				log.Fatal(err)
 			}
 			c.TrustedProxies = append(c.TrustedProxies, prefix)
+		}
+	}
+	if *allowedHosts != "" {
+		for _, entry := range strings.Split(*allowedHosts, ",") {
+			if strings.TrimSpace(entry) == "" {
+				continue
+			}
+			host, err := parseAllowedHost(entry)
+			if err != nil {
+				log.Fatal(err)
+			}
+			c.AllowedHosts = append(c.AllowedHosts, host)
 		}
 	}
 	if c.MaxJobs < 1 {
@@ -237,12 +252,18 @@ func startService(cfg *Config) (*JobManager, *resolve.Catalog, error) {
 
 func main() {
 	args := os.Args[1:]
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		if args[0] == "serve" {
-			args = args[1:]
-		} else {
-			os.Exit(runCLI(args))
+	if len(args) > 0 && (args[0] == "--version" || args[0] == "-version" || args[0] == "-v") {
+		os.Exit(runCLI([]string{"version"}))
+	}
+	if len(args) > 0 && args[0] != "serve" && (!strings.HasPrefix(args[0], "-") || slices.Contains([]string{"url", "token"}, strings.SplitN(strings.TrimLeft(args[0], "-"), "=", 2)[0])) {
+		args = takeGlobalFlags(args)
+		if len(args) == 0 {
+			args = []string{"help"}
 		}
+		os.Exit(runCLI(args))
+	}
+	if len(args) > 0 && args[0] == "serve" {
+		args = args[1:]
 	}
 	cfg := parseConfig(flag.CommandLine, args)
 	if cfg.SourceURL == "" && cfg.SourceArchive == "" {

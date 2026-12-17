@@ -31,16 +31,18 @@ func sendBambu(ctx context.Context, u *upload) (string, error) {
 	if strings.ContainsAny(u.filename, "\r\n/") {
 		return "", errors.New("That file name contains characters that can't be sent over FTP.")
 	}
-	plate, err := packagePlate(u.file)
-	if err != nil {
-		return "", err
-	}
-	digest := md5.New()
-	if _, err := io.Copy(digest, u.file); err != nil {
-		return "", err
-	}
-	if _, err := u.file.Seek(0, io.SeekStart); err != nil {
-		return "", err
+	plate, digest := "", md5.New()
+	if !strings.HasSuffix(strings.ToLower(u.filename), ".gcode") || u.start {
+		var err error
+		if plate, err = packagePlate(u.file); err != nil {
+			return "", err
+		}
+		if _, err := io.Copy(digest, u.file); err != nil {
+			return "", err
+		}
+		if _, err := u.file.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
 	}
 	tlsConfig := p.tlsConfig(p.Serial)
 	tlsConfig.ClientSessionCache = tls.NewLRUClientSessionCache(4)

@@ -45,6 +45,7 @@ import { Sep, joinParts } from '../separator';
 import { slotFilaments } from './slots';
 import { randomId } from '../random-id';
 const ConnectionEditor = preloadable(() => import('../printers/ConnectionEditor').then(m => ({default: m.ConnectionEditor})));
+const SWAP_KEYS: ReadonlySet<string> = new Set(['manual_filament_change']);
 export interface ProfileDraft { speedModel?: SpeedModel | null; speedOverrides?: Config; scales?: ScaleRow[];  printOverrides?: Config;  cleared?: string[];  locked?: string[]; values: Config; baseline: Config; origin: import("./view").ProfileRecord | undefined; printer: string;staged?:ProfileSave}
 export function acknowledgedProfileDraft(current:ProfileDraft,submitted:ProfileDraft,origin:ProfileRecord,baseline:Config):ProfileDraft|null {
   const keys=new Set([...Object.keys(current.values),...Object.keys(submitted.values)]);
@@ -174,15 +175,17 @@ export function ProfileEditor({type, name, draft, update, onBack, onClose, onSav
   const mixedFlow = useStore((st) => usedNozzles.some((n) => new Set(n.slots.filter((slot) => usedSlots.split(',').map(Number).includes(slot + 1))
     .map((slot) => String([selectionValues(st, 'filament', slot).values.filament_max_volumetric_speed].flat()[0] ?? ''))).size > 1));
   const speedResolution = { details: usedNozzles[0]?.speeds ?? {}, nozzles: usedNozzles, missingReference: !!speedModel && resolved.state === 'ready' && !resolved.nozzles?.length };
-  const shown = useMemo(() => draftProfile ? {...values, ...normalizeConfig(draftProfile.values, true)} : values, [values, draftProfile]);
+  const shown = useMemo(() => draftProfile ? {...values, ...normalizeConfig(draftProfile.values, true), ...Object.fromEntries(Object.entries(changes).filter(([k]) => draftProfile.layers?.[k]?.calibration !== undefined))} : values, [values, draftProfile, changes]);
   const lifted = useMemo(() => type !== 'process' ? {} : Object.fromEntries((['top', 'bottom'] as const).flatMap((side) => {
     const e = effectiveShells(shown, side, height);
     return e.lifted ? [[`${side}_shell_layers`, `${e.effective} at ${height} mm to keep ≥ ${e.thickness} mm`]] : [];
   })), [type, shown, height]);
-  const sourceText = useMemo(() => ({...Object.fromEntries(scales.map((r) => [r.key, r.basis === 'nozzle' ? `${r.factor} × nozzle ${nozzle}` : r.basis === 'layer' ? `${r.factor} × layer height ${height}` : `⌈ ${r.factor} mm ÷ layer height ${height} ⌉`])), ...Object.fromEntries(Object.keys(fromPrinter).map((k) => [k, `Set by ${printerName}`])), ...lifted, ...Object.fromEntries(Object.entries(speedResolution.details).map(([key, d]) => [key, joinParts([`${d.speed} mm/s`, d.override && 'Absolute override', d.limit && `capped by ${d.limit.toLowerCase()}`])]))}), [scales, nozzle, height, fromPrinter, printerName, lifted, speedResolution]);
+  const swap = type === 'machine' ? (source as PrinterRecord | undefined)?.swap : undefined;
+  const swapText = swap === 'manual' ? 'On because this printer swaps filament by hand' : swap === 'ams' ? 'Off because this printer swaps filament with an AMS' : undefined;
+  const sourceText = useMemo(() => ({...Object.fromEntries(scales.map((r) => [r.key, r.basis === 'nozzle' ? `${r.factor} × nozzle ${nozzle}` : r.basis === 'layer' ? `${r.factor} × layer height ${height}` : `⌈ ${r.factor} mm ÷ layer height ${height} ⌉`])), ...Object.fromEntries(Object.keys(fromPrinter).map((k) => [k, `Set by ${printerName}`])), ...lifted, ...Object.fromEntries(Object.entries(speedResolution.details).map(([key, d]) => [key, joinParts([`${d.speed} mm/s`, d.override && 'Absolute override', d.limit && `capped by ${d.limit.toLowerCase()}`])])), ...(swapText ? {manual_filament_change: swapText} : {})}), [scales, nozzle, height, fromPrinter, printerName, lifted, speedResolution, swapText]);
   const sources = useMemo(() => {
     const base = settingSources(getState(), type, name);
-    if (type !== 'process') return base;
+    if (type !== 'process') return swapText ? {...base, manual_filament_change: 'printer' as const} : base;
     const out: Record<string, SettingOrigin> = {};
     for (const [k, v] of Object.entries(base)) if (v !== 'auto' || !savedScales.some((r) => r.key === k)) out[k] = v;
     for (const r of scales) out[r.key] = 'auto';
@@ -192,7 +195,7 @@ export function ProfileEditor({type, name, draft, update, onBack, onClose, onSav
     for (const k of Object.keys(speedResolution.details)) { if ((k in speedOverrides) !== (k in savedSpeedOverrides)) out[k] = 'set'; else if (k in speedOverrides) delete out[k]; else out[k] = 'auto'; }
     for (const k of Object.keys(lifted)) if (!(k in changes)) out[k] = 'auto';
     return out;
-  }, [type, name, records, scales, changes, fromPrinter, source, lifted, speedResolution]);
+  }, [type, name, records, scales, changes, fromPrinter, source, lifted, speedResolution, swapText]);
   const inSavedOrder = (rows: ScaleRow[]) => [...rows].sort((a, b) => { const i = savedScales.findIndex((r) => r.key === a.key), j = savedScales.findIndex((r) => r.key === b.key); return (i < 0 ? Infinity : i) - (j < 0 ? Infinity : j); });
   const setOrUnlink = useCallback((k: string, value: ConfigValue) => { const current = latest.current, rows = current.scales ?? savedScales;
     if (speedModel && SPEED_KEYS.has(k)) {
@@ -218,7 +221,7 @@ export function ProfileEditor({type, name, draft, update, onBack, onClose, onSav
   const overridden = useCallback((k: string) => dynamic && SPEED_KEYS.has(k) ? k in speedOverrides : undefined, [dynamic, speedOverrides]);
   const editorChanges = useMemo(() => { const moved = [...SPEED_KEYS].filter((k) => (k in speedOverrides) !== (k in savedSpeedOverrides));
     return moved.length ? {...changes, ...Object.fromEntries(moved.map((k) => [k, shown[k]]))} : changes; }, [changes, speedOverrides, savedSpeedOverrides, shown]);
-  const editor: ProfileFields = useMemo(() => ({name, overridden, readOnlyKeys: dynamic ? SPEED_KEYS : undefined, config: shown, baseline, changes: editorChanges, set: type === 'process' ? setOrUnlink : set, reset: resetEdit, mode: type === 'process' ? 'develop' : mode, sources, sourceText, resetToBase: type === 'process' ? relink : resetToBase, state: resolved.state, error: resolved.error}), [name, overridden, shown, baseline, editorChanges, set, setOrUnlink, resetEdit, mode, type, sources, sourceText, resetToBase, relink, dynamic, resolved.state, resolved.error]);
+  const editor: ProfileFields = useMemo(() => ({name, overridden, readOnlyKeys: dynamic ? SPEED_KEYS : swapText ? SWAP_KEYS : undefined, config: shown, baseline, changes: editorChanges, set: type === 'process' ? setOrUnlink : set, reset: resetEdit, mode: type === 'process' ? 'develop' : mode, sources, sourceText, resetToBase: type === 'process' ? relink : resetToBase, state: resolved.state, error: resolved.error}), [name, overridden, shown, baseline, editorChanges, set, setOrUnlink, resetEdit, mode, type, sources, sourceText, resetToBase, relink, dynamic, swapText, resolved.state, resolved.error]);
   const dirty = Object.keys(changes).length > 0 || !!draft?.cleared?.length || !!draft?.locked?.length || scalesDirty || speedDirty || overridesDirty || !!draft?.staged;
   const revert = () => {update(key, null); setError(null);};
   const discarded = (e: unknown) => {if ((e as {code?: string}).code === 'discarded') update(key, null);};

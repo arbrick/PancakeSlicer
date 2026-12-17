@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -43,6 +44,7 @@ var (
 	optionDictionary    []byte
 	vectors             map[string]bool
 	configKinds         map[string]string
+	configEnums         map[string][]string
 )
 
 type Tables struct {
@@ -69,7 +71,7 @@ func Configure(d Data) error {
 	for _, key := range keys {
 		filamentVariantKeys[key] = true
 	}
-	kinds, err := optionKinds(d.Options)
+	kinds, enums, err := optionKinds(d.Options)
 	if err != nil {
 		return err
 	}
@@ -92,19 +94,23 @@ func Configure(d Data) error {
 		return errors.New("the library schema is required")
 	}
 	printerFeeds, librarySchema, profileDefaults = feeds.Models, d.LibrarySchema, defaults
-	profileRules, optionDictionary, vectors, configKinds = r, d.Options, vectorOptions(d.Options), kinds
+	profileRules, optionDictionary, vectors, configKinds, configEnums = r, d.Options, vectorOptions(d.Options), kinds, enums
 	return nil
 }
 
-func optionKinds(dictionary []byte) (map[string]string, error) {
+func optionKinds(dictionary []byte) (map[string]string, map[string][]string, error) {
 	var defs map[string]struct {
-		Type string `json:"type"`
+		Type   string   `json:"type"`
+		Values []string `json:"enum_values"`
 	}
 	if err := json.Unmarshal(dictionary, &defs); err != nil || len(defs) == 0 {
-		return nil, errors.New("the option dictionary is invalid")
+		return nil, nil, errors.New("the option dictionary is invalid")
 	}
-	kinds := map[string]string{}
+	kinds, enums := map[string]string{}, map[string][]string{}
 	for key, def := range defs {
+		if def.Type == "Enum" && len(def.Values) > 0 {
+			enums[key] = def.Values
+		}
 		switch def.Type {
 		case "String":
 			kinds[key] = "string"
@@ -116,7 +122,7 @@ func optionKinds(dictionary []byte) (map[string]string, error) {
 			kinds[key] = "comma"
 		}
 	}
-	return kinds, nil
+	return kinds, enums, nil
 }
 
 func optionProfiles(dictionary []byte) (map[string]map[string]json.RawMessage, error) {
@@ -138,6 +144,19 @@ func optionProfiles(dictionary []byte) (map[string]map[string]json.RawMessage, e
 }
 
 func OptionKind(key string) string { return configKinds[key] }
+
+func OptionEnum(key string) []string { return configEnums[key] }
+
+func OptionKeys() []string {
+	keys := make([]string, 0, len(configKinds))
+	for key := range configKinds {
+		if !HiddenSetting(key) {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
 
 func ProfileRules() *Rules { return &profileRules }
 

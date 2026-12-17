@@ -26,6 +26,11 @@ let server: ChildProcess | null = null;
 let stoppingServer: Promise<void> | undefined;
 let origin = '';
 let serverToken = '';
+let serverExecutable = '';
+let localTokenId = '';
+let ownsLocalConnection = false;
+let localSyncChain: Promise<void> = Promise.resolve();
+let localAccessPrefs: { enabled: boolean; printerControl: boolean } = { enabled: true, printerControl: false };
 let win: BrowserWindow | null = null;
 let quitting = false;
 let quitReady = false;
@@ -321,6 +326,7 @@ async function startServer(): Promise<{ origin: string; session: string }> {
   if (process.platform === 'linux' && fs.existsSync(lib)) env.LD_LIBRARY_PATH = [lib, env.LD_LIBRARY_PATH].filter(Boolean).join(':');
   let lastError = '';
   const executable = path.join(engine, `orca-webapp-server${EXE}`);
+  serverExecutable = executable;
   const args = [
     '--listen', listen,
     '--static', web,
@@ -449,7 +455,113 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function localAccessPrefsPath(): string {
+  return path.join(app.getPath('userData'), 'local-access.json');
+}
+
+function localConnectionPath(): string {
+  return path.join(app.getPath('userData'), 'local-connection.json');
+}
+
+function loadLocalAccessPrefs(): { enabled: boolean; printerControl: boolean } {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(localAccessPrefsPath(), 'utf8')) as { enabled?: unknown; printerControl?: unknown };
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
+      printerControl: typeof parsed.printerControl === 'boolean' ? parsed.printerControl : false,
+    };
+  } catch {
+    return { enabled: true, printerControl: false };
+  }
+}
+
+function saveLocalAccessPrefs(next: { enabled: boolean; printerControl: boolean }) {
+  localAccessPrefs = next;
+  const target = localAccessPrefsPath();
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(tmp, target);
+}
+
+function clearLocalConnection() {
+  if (!ownsLocalConnection) return;
+  ownsLocalConnection = false;
+  try { fs.rmSync(localConnectionPath(), { force: true }); } catch {}
+}
+
+async function syncLocalAccessNow() {
+  const prevId = localTokenId;
+  localTokenId = '';
+  if (prevId && origin && serverToken) {
+    await fetch(`${origin}/api/v1/tokens/${encodeURIComponent(prevId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${serverToken}` },
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => {});
+  }
+  if (!localAccessPrefs.enabled || !origin || !serverToken || quitting) {
+    clearLocalConnection();
+    return;
+  }
+  const scopes = localAccessPrefs.printerControl ? ['read', 'slice', 'print'] : ['read', 'slice'];
+  try {
+    const response = await fetch(`${origin}/api/v1/tokens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serverToken}` },
+      body: JSON.stringify({ name: 'local-desktop', scopes, ephemeral: true }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      clearLocalConnection();
+      return;
+    }
+    const created = await response.json() as { id?: string; token?: string };
+    if (!created.id || !created.token) {
+      clearLocalConnection();
+      return;
+    }
+    localTokenId = created.id;
+    const target = localConnectionPath();
+    const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify({ url: origin, token: created.token, pid: process.pid, scopes }, null, 2) + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, target);
+    ownsLocalConnection = true;
+  } catch (error) {
+    console.error(error);
+    clearLocalConnection();
+  }
+}
+
+function syncLocalAccess(): Promise<void> {
+  localSyncChain = localSyncChain.then(syncLocalAccessNow, syncLocalAccessNow);
+  return localSyncChain;
+}
+
+function localAccessInfo() {
+  return {
+    enabled: localAccessPrefs.enabled,
+    printerControl: localAccessPrefs.printerControl,
+    url: origin,
+    binaryPath: process.env.APPIMAGE ? 'pancakeslicer' : serverExecutable,
+  };
+}
+
 function ipc() {
+  ipcMain.handle('orca-desktop:local-access', (e) => {
+    if (!origin || e.sender !== win?.webContents || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || new URL(e.senderFrame.url).origin !== origin) throw new Error('not the app');
+    return localAccessInfo();
+  });
+  ipcMain.handle('orca-desktop:set-local-access', async (e, raw: unknown) => {
+    if (!origin || e.sender !== win?.webContents || !e.senderFrame || e.senderFrame !== e.sender.mainFrame || new URL(e.senderFrame.url).origin !== origin) throw new Error('not the app');
+    const next = typeof raw === 'object' && raw !== null ? raw as { enabled?: unknown; printerControl?: unknown } : {};
+    const enabled = typeof next.enabled === 'boolean' ? next.enabled : localAccessPrefs.enabled;
+    const printerControl = enabled && (typeof next.printerControl === 'boolean' ? next.printerControl : localAccessPrefs.printerControl);
+    saveLocalAccessPrefs({ enabled, printerControl });
+    await syncLocalAccess();
+    return localAccessInfo();
+  });
   ipcMain.handle('orca-desktop:bambu-connect', (e, jobId: unknown, filename: unknown) => {
     const frame = e.senderFrame;
     if (!origin || e.sender !== win?.webContents || !frame || frame !== e.sender.mainFrame || new URL(frame.url).origin !== origin) throw new Error('not the app');
@@ -512,7 +624,7 @@ function deviceHttpUrl(address: unknown) {
   const url = typeof address === 'string' ? URL.parse(address) : null;
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port === URL.parse(origin)?.port) return null;
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '127.0.0.1' || host.startsWith('127.')) return null;
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '::' || host === '0.0.0.0' || host.startsWith('127.') || host.startsWith('::ffff:127.') || host.startsWith('::ffff:7f') || host.startsWith('::ffff:0.0.0.0') || host.startsWith('::ffff:0:')) return null;
   // Origins are interpolated into CSP source expressions.
   if (!/^(?:[a-z0-9.-]+|\[[0-9a-f:]+\])$/.test(url.hostname)) return null;
   return url;
@@ -574,12 +686,13 @@ function restrictNetwork(target: Electron.Session, appContents?: Electron.WebCon
 }
 
 async function start() {
+  localAccessPrefs = loadLocalAccessPrefs();
   restrictNetwork(session.defaultSession);
   menu();
   ipc();
   const serving = startServer();
   void serving.catch(() => {});
-  if (app.commandLine.hasSwitch('service-only')) { origin = (await serving).origin; return; }
+  if (app.commandLine.hasSwitch('service-only')) { origin = (await serving).origin; await syncLocalAccess(); return; }
   const rendererSession = session.fromPartition('orca-service-renderer', { cache: false });
   if (rendererSession.isPersistent() || rendererSession.getStoragePath() !== null) throw new Error('Oops! The app window needs an isolated in-memory session to run safely.');
   win = new BrowserWindow({
@@ -593,7 +706,10 @@ async function start() {
     backgroundColor: '#363636',
     webPreferences: { session: rendererSession, preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
-  win.once('ready-to-show', () => win?.show());
+  win.once('ready-to-show', () => {
+    win?.show();
+    if (MAC && app.runningUnderARM64Translation && win) void dialog.showMessageBox(win, { type: 'warning', message: 'PancakeSlicer is running under Rosetta', detail: 'This is the Intel (mac-x64) build, which runs much slower on Apple Silicon. Download the mac-arm64 build instead.', buttons: ['Open Download Page', 'Dismiss'], defaultId: 0, cancelId: 1 }).then(({ response }) => { if (response === 0) void shell.openExternal('https://github.com/ZimengXiong/PancakeSlicer/releases/latest'); });
+  });
   win.on('close', (e) => {
     if (quitReady) return;
     e.preventDefault();
@@ -656,6 +772,7 @@ async function start() {
   await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(STARTING_PAGE)}`);
   const service = await serving;
   origin = service.origin;
+  await syncLocalAccess().catch(console.error);
   await rendererSession.cookies.set({ url: origin, name: 'pancake_session', value: service.session,
     path: '/', httpOnly: true, sameSite: 'strict' });
   if (win && !closing) await win.loadURL(origin);
@@ -668,7 +785,7 @@ app.on('before-quit', (e) => {
   e.preventDefault();
   void prepareQuit();
 });
-process.on('exit', () => { if (!WINDOWS) server?.kill('SIGTERM'); });
+process.on('exit', () => { clearLocalConnection(); if (!WINDOWS) server?.kill('SIGTERM'); });
 process.on('SIGTERM', () => app.quit());
 process.on('SIGINT', () => app.quit());
 
@@ -700,6 +817,7 @@ async function prepareQuit() {
     if (!finished) throw new Error('Still saving your work! We\'ll keep the window open for a moment—try closing it again once saving finishes.');
     win?.hide();
     await win?.loadURL('about:blank').catch(() => {});
+    clearLocalConnection();
     await stopServer();
     quitReady = true;
     app.quit();

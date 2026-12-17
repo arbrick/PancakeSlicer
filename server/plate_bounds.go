@@ -411,7 +411,7 @@ func validatePlateBounds(dir string, req JobRequest, machine *resolve.Preset, ra
 				return nil
 			}
 		}
-		if rawPlate == "" && !strings.EqualFold(filepath.Ext(req.Files[0]), ".3mf") && !isStep(req.Files[0]) {
+		if rawPlate == "" && !strings.EqualFold(filepath.Ext(req.Files[0]), ".3mf") && !unreadableMesh(req.Files[0]) {
 			b := meshBounds{}
 			if err := meshVertices(filepath.Join(dir, req.Files[0]), b.add); err != nil {
 				return err
@@ -450,7 +450,7 @@ func validatePlateBounds(dir string, req JobRequest, machine *resolve.Preset, ra
 		return err
 	}
 	for _, o := range plate.Objects {
-		if isStep(o.File) || o.File == "" {
+		if unreadableMesh(o.File) || o.File == "" {
 			continue
 		}
 		name := o.Name
@@ -523,7 +523,7 @@ func volumeTransform(raw json.RawMessage) ([16]float64, error) {
 	return m, fmt.Errorf("a volume transform is a row-major 4x4 matrix: 16 numbers or 4 rows of 4")
 }
 
-func isStep(file string) bool {
+func unreadableMesh(file string) bool {
 	ext := strings.ToLower(filepath.Ext(file))
-	return ext == ".step" || ext == ".stp"
+	return ext == ".step" || ext == ".stp" || ext == ".drc"
 }

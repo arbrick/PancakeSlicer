@@ -36,14 +36,31 @@ func thumbnailImage(record json.RawMessage) (data, contentType string, image []b
 	return *r.Meta.Thumbnail, contentType, image, ok
 }
 
+const maxThumbnailBytes = 2 << 20
+
+func allowedThumbnailType(ct string) bool {
+	switch ct {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+		return true
+	}
+	return false
+}
+
 func decodeThumbnail(data string) (contentType string, image []byte, ok bool) {
 	header, payload, found := strings.Cut(data, ",")
 	contentType, isBase64 := strings.CutSuffix(strings.TrimPrefix(header, "data:"), ";base64")
-	if !found || !strings.HasPrefix(header, "data:image/") || !isBase64 {
+	if !found || !isBase64 || !allowedThumbnailType(contentType) || base64.StdEncoding.DecodedLen(len(payload)) > maxThumbnailBytes+3 {
 		return "", nil, false
 	}
 	image, err := base64.StdEncoding.DecodeString(payload)
-	return contentType, image, err == nil
+	if err != nil || len(image) == 0 || len(image) > maxThumbnailBytes {
+		return "", nil, false
+	}
+	detected := http.DetectContentType(image)
+	if !allowedThumbnailType(detected) {
+		return "", nil, false
+	}
+	return detected, image, true
 }
 
 func rememberThumbnail(id, data string) {
@@ -85,6 +102,8 @@ func serveThumbnail(w http.ResponseWriter, r *http.Request, version string, e th
 		w.Header().Set("Cache-Control", "private, no-cache")
 	}
 	w.Header().Set("Content-Type", e.contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("ETag", `"`+version+`"`)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(e.image))
 }

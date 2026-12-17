@@ -211,13 +211,13 @@ func statusHTTP(ctx context.Context, h *hostSession, base *url.URL) (PrinterStat
 		}
 		st.Detail, st.File = job.State, job.Job.File.Name
 		switch word := strings.ToLower(job.State); {
-		case strings.HasPrefix(word, "printing"), word == "starting", strings.HasPrefix(word, "sending"):
+		case strings.HasPrefix(word, "printing"), strings.HasPrefix(word, "starting"), strings.HasPrefix(word, "sending"):
 			st.State = "printing"
 		case strings.HasPrefix(word, "paus"), word == "resuming":
 			st.State = "paused"
 		case word == "operational":
 			st.State = "idle"
-		case word == "cancelling", word == "finishing":
+		case word == "cancelling", word == "finishing", strings.HasPrefix(word, "transferring"):
 			st.State = "busy"
 		case strings.Contains(word, "error"):
 			st.State = "failed"

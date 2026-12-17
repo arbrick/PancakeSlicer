@@ -233,6 +233,29 @@ func (h *statusHub) current(key string) (PrinterStatus, bool) {
 	return st, ok
 }
 
+func (h *statusHub) watched(ctx context.Context, key string, limit time.Duration, ready func(PrinterStatus) bool) (PrinterStatus, bool) {
+	release := h.subscribe()
+	defer release()
+	deadline := time.NewTimer(limit)
+	defer deadline.Stop()
+	for {
+		h.mu.Lock()
+		st, ok := h.status[key]
+		wake := h.wake
+		h.mu.Unlock()
+		if ok && ready(st) {
+			return st, ok
+		}
+		select {
+		case <-wake:
+		case <-deadline.C:
+			return st, ok
+		case <-ctx.Done():
+			return st, ok
+		}
+	}
+}
+
 func (h *statusHub) poke(key string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

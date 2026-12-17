@@ -641,7 +641,7 @@ func (s *Server) sendJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": refusal, "code": "could_not_curve"})
 		return
 	}
-	if want := map[bool]string{true: "gcode.3mf", false: "gcode"}[p.Kind == "bambu-lan"]; j.Request.Output != want {
+	if want := map[bool]string{true: "gcode.3mf", false: "gcode"}[p.Kind == "bambu-lan"]; j.Request.Output != want && !(p.Kind == "bambu-lan" && j.Request.Output == "gcode" && !start) {
 		fail(w, 400, "needs_export_job_produced", connectionKinds[p.Kind], want, j.Request.Output)
 		return
 	}
@@ -653,7 +653,9 @@ func (s *Server) sendJob(w http.ResponseWriter, r *http.Request) {
 			fail(w, 422, "couldnt_read_nozzle_assignment", err.Error())
 			return
 		}
-		status, ok := s.sends.hub.current(p.Printer)
+		status, ok := s.sends.hub.watched(r.Context(), p.Printer, 15*time.Second, func(st PrinterStatus) bool {
+			return st.Online && st.Trays != nil || !st.Online && st.State != "connecting"
+		})
 		if !ok || !status.Online || status.Trays == nil {
 			fail(w, 409, "topology_unknown", p.Name)
 			return

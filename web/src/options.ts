@@ -64,7 +64,7 @@ export interface TabDesc {
   tab: 'process' | 'filament' | 'printer';
   pages: TabPage[];
   removed_keys: string[];
-  visibility: { options: string[]; condition: string; effect: 'visible' | 'enabled'; when?: string }[];
+  visibility: { options: string[]; condition: string; effect: 'visible' | 'enabled'; when?: string; nullable_override?: boolean }[];
   option_modes: Record<string, string>;
 }
 

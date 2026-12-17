@@ -732,9 +732,13 @@ func (s *Server) controlConnection(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = controlHTTP(ctx, p, secret, body.Action)
 	}
-	audit(map[string]any{"event": "printer_" + body.Action, "printer": p.Printer, "kind": p.Kind, "client": s.clientIP(r), "error": fmt.Sprint(err)})
+	errText := ""
 	if err != nil {
-		fail(w, 502, "printer_store_upstream", redact(err.Error(), secret))
+		errText = redact(err.Error(), secret)
+	}
+	audit(map[string]any{"event": "printer_" + body.Action, "printer": p.Printer, "kind": p.Kind, "client": s.clientIP(r), "error": errText})
+	if err != nil {
+		fail(w, 502, "printer_store_upstream", errText)
 		return
 	}
 	s.sends.hub.poke(p.Printer)
